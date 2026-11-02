@@ -1,0 +1,113 @@
+name: Build unsigned IPA
+
+# 在 GitHub 提供的 macOS 机器上编译、跑单测、产出未签名 IPA。
+# 触发方式：推送到 main，或在网页上手动 Run workflow。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "运行环境（macos-26 稳定，xcode-27 带 iOS 27 SDK）"
+        type: choice
+        default: "macos-26"
+        options:
+          - macos-26
+          - xcode-27
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # 镜像里可能装了多个 Xcode，取版本号最大的那个
+      - name: 选择最新 Xcode
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          BEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "${BEST:-}" ]; then sudo xcode-select -s "$BEST"; fi
+          echo "已选用：$(xcode-select -p)"
+          xcodebuild -version
+          echo "iOS SDK：$(xcrun --sdk iphoneos --show-sdk-version)"
+
+      # 先跑纯逻辑层单测：不依赖 iOS SDK，失败能最快暴露业务问题
+      - name: 核心层单元测试
+        run: |
+          set -o pipefail
+          cd Packages/PeaCore
+          swift test 2>&1 | tail -50
+
+      # 工程文件优先由 project.yml 生成，避免手写工程缺字段
+      - name: 生成 Xcode 工程
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen >/dev/null 2>&1 || true
+          fi
+          if command -v xcodegen >/dev/null 2>&1; then
+            xcodegen generate
+            echo "已按 project.yml 重新生成工程"
+          else
+            echo "xcodegen 不可用，改用仓库内已有工程文件"
+          fi
+
+      # 部署目标跟随镜像里的 SDK：SDK 是 27 就用 27，否则退到 18
+      - name: 编译（不签名）
+        run: |
+          set -o pipefail
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          MAJOR=${SDK%%.*}
+          DEPLOY=18.0
+          if [ "$MAJOR" -ge 27 ]; then DEPLOY=27.0; fi
+          echo "SDK $SDK → 部署目标 $DEPLOY"
+          xcodebuild \
+            -project Pea.xcodeproj \
+            -target Pea \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=$DEPLOY \
+            build 2>&1 | tee build.log
+
+      # 失败也能在任务摘要里直接看到错误清单，不必翻整份日志
+      - name: 汇总编译错误
+        if: always()
+        run: |
+          if [ -f build.log ]; then
+            echo "### 编译错误摘要" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            { grep -E "error:" build.log | sed -E 's#/Users/runner/work/[^/]+/[^/]+/##g' | sort -u | head -60; } >> "$GITHUB_STEP_SUMMARY" || true
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 打包未签名 IPA
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/Pea.app"
+          test -d "$APP" || { echo "没有产出 .app，先看上面的编译错误"; exit 1; }
+          rm -rf out && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out
+          zip -r -X -q ../Pea-unsigned.ipa Payload
+          cd ..
+          ls -lh Pea-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pea-unsigned-ipa
+          path: Pea-unsigned.ipa
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
+          if-no-files-found: ignore
