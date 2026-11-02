@@ -67,9 +67,6 @@ struct MeView: View {
                     .background(PeaTheme.primaryGradient, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("豌豆").font(.system(size: 18, weight: .bold))
-                    Text("服装门店进销存 · 数据全在本机")
-                        .font(.system(size: 11))
-                        .foregroundStyle(PeaTheme.muted)
                 }
                 Spacer()
             }
@@ -77,28 +74,38 @@ struct MeView: View {
     }
 
     private var statsRow: some View {
-        PeaCard {
+        PeaCard(padding: 0) {
             HStack(spacing: 0) {
-                item("商品", "\(store.ledger.products.count)")
+                statItem("商品", "\(store.ledger.products.count)", .productsAll)
                 Divider().frame(height: 28)
-                item("流水", "\(store.ledger.sales.count)")
+                statItem("流水", "\(store.ledger.sales.count)", .reportSales)
                 Divider().frame(height: 28)
-                item("费用", "\(store.ledger.expenses.count)")
+                statItem("费用", "\(store.ledger.expenses.count)", .reportExpenses)
                 Divider().frame(height: 28)
-                item("库存", "\(store.ledger.totalStockQuantity) 件")
+                statItem("库存", "\(store.ledger.totalStockQuantity) 件", .productsLowStock)
             }
+            .padding(.vertical, 12)
         }
     }
 
-    private func item(_ title: String, _ value: String) -> some View {
-        VStack(spacing: 3) {
-            Text(value)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(PeaTheme.ink)
-                .monospacedDigit()
-            Text(title).font(.system(size: 10)).foregroundStyle(PeaTheme.muted)
+    /// 统计格本身就是入口：点商品去商品页，点流水/费用去对应报表，点库存按库存升序看。
+    private func statItem(_ title: String, _ value: String, _ target: TabJump.Target) -> some View {
+        Button {
+            let jump = TabJump(target: target)
+            store.jump = jump
+            store.selectedTab = jump.tab
+        } label: {
+            VStack(spacing: 3) {
+                Text(value)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(PeaTheme.ink)
+                    .monospacedDigit()
+                Text(title).font(.system(size: 10)).foregroundStyle(PeaTheme.muted)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity)
+        .buttonStyle(StatTapStyle())
     }
 
     private func row(_ title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
@@ -150,16 +157,6 @@ struct AboutSheet: View {
                                 .foregroundStyle(PeaTheme.muted)
                         }
                     }
-
-                    PeaCard {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("数据在哪").font(.system(size: 14, weight: .semibold))
-                            Text("全部存在这台 iPhone 的 App 沙盒里，不上传、不联网、不需要账号。卸载 App 会一并删除，重要数据请用「数据健康 → 导出备份」存到「文件」里。")
-                                .font(.system(size: 12))
-                                .foregroundStyle(PeaTheme.muted)
-                                .lineSpacing(3)
-                        }
-                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -184,5 +181,19 @@ enum AppInfo {
     }
     static var build: String {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+    }
+}
+
+/// 统计格的按压反馈：整块淡绿底 + 轻微缩放，松手复原。
+/// 不加这个的话，四格看起来只是数字，用户不知道能点。
+struct StatTapStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(configuration.isPressed ? PeaTheme.primarySoft : .clear)
+            )
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

@@ -72,6 +72,38 @@ struct ReportsView: View {
                 }
             }
         }
+        .onAppear { consumeJump() }
+        .onChange(of: store.jump) { _, _ in consumeJump() }
+    }
+
+    /// 「我的」页点流水/费用时跳到这里：切到流水视图、对应类型，区间放到全部历史，
+    /// 否则统计格说 2 条、报表默认本月却显示 0 条，口径就对不上。
+    private func consumeJump() {
+        guard let jump = store.jump else { return }
+        switch jump.target {
+        case .reportSales:
+            mode = .flow
+            flow = .sale
+            showAllTime()
+            store.jump = nil
+        case .reportExpenses:
+            mode = .flow
+            flow = .expense
+            showAllTime()
+            store.jump = nil
+        case .productsAll, .productsLowStock:
+            break   // 商品页自己消费
+        }
+    }
+
+    private func showAllTime() {
+        let dates = store.ledger.sales.map(\.time)
+            + store.ledger.returns.map(\.time)
+            + store.ledger.purchases.map(\.time)
+            + store.ledger.expenses.map(\.time)
+        let start = dates.min() ?? Date.now
+        customRange = (start, Date.now)
+        preset = .custom
     }
 
     // MARK: 区间

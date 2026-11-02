@@ -33,6 +33,30 @@ struct SnapshotMeta: Identifiable, Hashable, Sendable {
     var byteCount: Int
 }
 
+/// 「我的」页统计格点击后要跳去哪。
+///
+/// 底部 Tab 由 RootView 持有，页面自己切不过去，所以用这个请求对象
+/// 把「目标页 + 目标状态」交给 RootView 与目标页各自消费。
+struct TabJump: Equatable {
+    enum Target: Equatable {
+        case productsAll        // 商品页，默认排序
+        case productsLowStock   // 商品页，库存少的排前面
+        case reportSales        // 报表 → 流水 → 销售，全部区间
+        case reportExpenses     // 报表 → 流水 → 费用，全部区间
+    }
+
+    var target: Target
+    /// 每次点击都是新请求，避免连续点同一格时被去重
+    var token = UUID()
+
+    var tab: AppTab {
+        switch target {
+        case .productsAll, .productsLowStock: return .products
+        case .reportSales, .reportExpenses: return .reports
+        }
+    }
+}
+
 /// 账本的内存态 + 落盘。数据量很小（几万条销售也只有几 MB），
 /// 所以用「整体 JSON + 原子写入 + 定期快照」，逻辑简单、可恢复。
 @Observable
@@ -42,6 +66,11 @@ final class AppStore {
     var toast: ToastMessage?
     /// 落盘失败时常驻的红色提示，明确告诉用户数据没存进去
     private(set) var storageFailure: String?
+
+    /// 当前选中的底部 Tab。放在这里是为了让「我的」页的统计格能切页。
+    var selectedTab: AppTab = .home
+    /// 跨页跳转请求，目标页消费后置空
+    var jump: TabJump?
 
     private let fileManager = FileManager.default
     private let rootDirectory: URL

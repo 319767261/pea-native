@@ -6,6 +6,7 @@ struct ProductsView: View {
 
     @State private var keyword = ""
     @State private var category = "全部"
+    @State private var lowStockFirst = false
     @State private var editorTarget: ProductEditorTarget?
     @State private var barcodeTarget: Product?
 
@@ -13,12 +14,17 @@ struct ProductsView: View {
 
     private var list: [Product] {
         let key = keyword.trimmingCharacters(in: .whitespaces).lowercased()
-        return store.ledger.products.filter { product in
+        let matched = store.ledger.products.filter { product in
             let categoryOK = category == "全部" || product.category == category
             let keyOK = key.isEmpty
                 || product.code.lowercased().contains(key)
                 || product.name.lowercased().contains(key)
             return categoryOK && keyOK
+        }
+        guard lowStockFirst else { return matched }
+        return matched.sorted { lhs, rhs in
+            if lhs.stock != rhs.stock { return lhs.stock < rhs.stock }
+            return lhs.code < rhs.code
         }
     }
 
@@ -27,6 +33,7 @@ struct ProductsView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     searchField
+                    if lowStockFirst { lowStockBanner }
                     categoryChips
 
                     if list.isEmpty {
@@ -69,6 +76,42 @@ struct ProductsView: View {
                 BarcodeCardSheet(product: product)
             }
         }
+        .onAppear { consumeJump() }
+        .onChange(of: store.jump) { _, _ in consumeJump() }
+    }
+
+    /// 从「我的 → 库存」跳过来时按库存升序，让缺货的先出现。
+    private func consumeJump() {
+        guard let jump = store.jump else { return }
+        switch jump.target {
+        case .productsAll:
+            lowStockFirst = false
+            store.jump = nil
+        case .productsLowStock:
+            lowStockFirst = true
+            store.jump = nil
+        case .reportSales, .reportExpenses:
+            break   // 报表页自己消费
+        }
+    }
+
+    private var lowStockBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(PeaTheme.primaryDark)
+            Text("按库存从少到多")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(PeaTheme.ink)
+            Spacer()
+            Button("恢复默认") { lowStockFirst = false }
+                .font(.system(size: 12))
+                .foregroundStyle(PeaTheme.primaryDark)
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(PeaTheme.primarySoft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
     }
 
     private var searchField: some View {

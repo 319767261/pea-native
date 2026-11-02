@@ -22,11 +22,10 @@ struct PeaApp: App {
 
 struct RootView: View {
     @Environment(AppStore.self) private var store
-    @State private var selection: AppTab = .home
 
     var body: some View {
         @Bindable var store = store
-        TabView(selection: $selection) {
+        TabView(selection: $store.selectedTab) {
             Tab(AppTab.home.title, systemImage: AppTab.home.icon, value: .home) {
                 HomeView()
             }
