@@ -252,9 +252,11 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
                 device.focusPointOfInterest = devicePoint
                 device.focusMode = .autoFocus
             }
-            if device.isExposurePointOfInterestSupported, device.isExposureModeSupported(.autoExposure) {
+            // 曝光模式只有 locked / continuousAutoExposure，没有「单次自动」；
+            // 点测光后保持连续自动曝光，1.4 秒后由 resumeTracking 恢复常态。
+            if device.isExposurePointOfInterestSupported, device.isExposureModeSupported(.continuousAutoExposure) {
                 device.exposurePointOfInterest = devicePoint
-                device.exposureMode = .autoExposure
+                device.exposureMode = .continuousAutoExposure
             }
             // 手动点的位置可能是远处，先放开近端限制
             if device.isAutoFocusRangeRestrictionSupported {
