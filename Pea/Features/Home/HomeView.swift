@@ -141,7 +141,7 @@ struct HomeView: View {
     private func glyph(_ name: String, tint: Color, soft: Color) -> some View {
         if name == WarehouseCoinsIcon.symbolName {
             WarehouseCoinsIcon(color: tint, maskColor: soft)
-                .frame(width: 28, height: 28)
+                .frame(width: 32, height: 32)
         } else {
             Image(systemName: name)
                 .font(.system(size: 19, weight: .semibold))
