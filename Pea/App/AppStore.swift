@@ -152,6 +152,27 @@ final class AppStore {
         SnapshotStore.list(in: snapshotDirectory)
     }
 
+    /// 「文件」App 里 App 自己的文件夹（Documents）。
+    /// 开启文件共享后，用户可以在「文件 → 我的 iPhone → 豌豆」里直接看到它，
+    /// 把备份拷进来就能在 App 内一键导入——完全不依赖系统文件选择器。
+    func inboxBackups() -> [URL] {
+        guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return []
+        }
+        let files = (try? fileManager.contentsOfDirectory(
+            at: documents,
+            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        return files
+            .filter { ["json", "txt"].contains($0.pathExtension.lowercased()) }
+            .sorted { left, right in
+                let a = (try? left.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                let b = (try? right.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                return a > b
+            }
+    }
+
     func restore(snapshot id: String) throws {
         guard let ledger = SnapshotStore.load(id: id, in: snapshotDirectory) else {
             throw BackupError.corrupted("快照不存在或已损坏")

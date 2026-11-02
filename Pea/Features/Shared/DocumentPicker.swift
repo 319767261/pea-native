@@ -2,40 +2,68 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// 系统文件选择器的 UIKit 封装，专门用来稳定地拿到用户选中的文件。
+/// 直接向「当前最上层控制器」弹系统文件选择器。
 ///
-/// 为什么不用 SwiftUI 的 `.fileImporter`：它嵌在 `NavigationStack` 的子页面里时，
-/// 选择器能正常弹出，但用户点完文件回调经常不触发（页面因此毫无反应）。
-/// 这里直接包 `UIDocumentPickerViewController`，delegate 一定会被调用。
+/// 走过的两条弯路，是为了不再踩第三次：
+/// 1. SwiftUI 的 `.fileImporter`——挂在被 NavigationStack 推入的子页面时，
+///    选择器能弹、能选中，但回调不触发，界面看起来毫无反应。
+/// 2. 把 `UIDocumentPickerViewController` 塞进 SwiftUI 的 `.sheet`——选择器由
+///    独立进程托管，嵌在 sheet 的子控制器层级里时，委托方法同样可能不回调。
+/// 所以这里不再借任何 SwiftUI 容器，直接 `present`，走 UIKit 的常规路径。
 ///
-/// `asCopy: true` 让系统先把文件复制进 App 自己的临时目录再交付，
-/// 得到的 URL 不需要 `startAccessingSecurityScopedResource()` 就能直接读，
-/// 也不会因为 iCloud 文件没下载完而读到空数据。
-struct BackupDocumentPicker: UIViewControllerRepresentable {
+/// `asCopy: true` 让系统先把文件复制进 App 沙盒再交付，读文件不需要
+/// 安全作用域授权，也不会读到未下载完的 iCloud 占位文件。
+@MainActor
+enum BackupPicker {
 
-    /// 用户选中了某个文件（已完成复制，可直接读取）
-    var onPick: (URL) -> Void
-    /// 用户点了取消，或选择器被下滑关闭
-    var onCancel: () -> Void
+    /// 选择器与它的 delegate 必须被强引用住，否则会被提前回收，回调就永远不来。
+    private static var activeDelegate: PickerDelegate?
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onPick: onPick, onCancel: onCancel)
-    }
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        // 放宽到「任意数据文件」：备份从「文件」App、微信、iCloud 转存过来时
+    static func present(onPick: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
+        guard let host = topViewController() else {
+            onCancel()
+            return
+        }
+        // 放宽到「任意数据文件」：备份经微信、iCloud、AirDrop 转过一手后
         // 扩展名可能被改掉，限定太死会让文件在列表里点不动。
         let types: [UTType] = [.json, .plainText, .data]
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
         picker.allowsMultipleSelection = false
         picker.shouldShowFileExtensions = true
-        picker.delegate = context.coordinator
-        return picker
+
+        let delegate = PickerDelegate(onPick: onPick, onCancel: onCancel)
+        activeDelegate = delegate
+        picker.delegate = delegate
+        host.present(picker, animated: true)
     }
 
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+    fileprivate static func finish() {
+        activeDelegate = nil
+    }
 
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+    private static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.first { $0.activationState == .foregroundActive }?.windows.first { $0.isKeyWindow }
+            ?? scenes.first?.windows.first { $0.isKeyWindow }
+            ?? scenes.first?.windows.first
+        return topmost(from: window?.rootViewController)
+    }
+
+    private static func topmost(from controller: UIViewController?) -> UIViewController? {
+        guard let controller else { return nil }
+        if let presented = controller.presentedViewController, !presented.isBeingDismissed {
+            return topmost(from: presented)
+        }
+        if let navigation = controller as? UINavigationController {
+            return topmost(from: navigation.visibleViewController)
+        }
+        if let tab = controller as? UITabBarController {
+            return topmost(from: tab.selectedViewController)
+        }
+        return controller
+    }
+
+    final class PickerDelegate: NSObject, UIDocumentPickerDelegate {
         private let onPick: (URL) -> Void
         private let onCancel: () -> Void
 
@@ -45,14 +73,17 @@ struct BackupDocumentPicker: UIViewControllerRepresentable {
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            guard let url = urls.first else {
+            let url = urls.first
+            BackupPicker.finish()
+            if let url {
+                onPick(url)
+            } else {
                 onCancel()
-                return
             }
-            onPick(url)
         }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            BackupPicker.finish()
             onCancel()
         }
     }

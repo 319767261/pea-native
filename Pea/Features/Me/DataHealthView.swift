@@ -14,16 +14,17 @@ struct DataHealthView: View {
     @State private var exportDocument: JSONFile?
     @State private var exportName = ""
     @State private var showExporter = false
-    @State private var showPicker = false
     @State private var pendingBackup: PendingBackup?
     @State private var pendingRestore: SnapshotMeta?
     @State private var snapshots: [SnapshotMeta] = []
+    @State private var inbox: [URL] = []
 
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
                 storageCard
                 actionsCard
+                inboxCard
                 snapshotCard
                 tipsCard
             }
@@ -34,25 +35,16 @@ struct DataHealthView: View {
         .background(PeaTheme.background)
         .navigationTitle("数据健康")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { reload() }
+        .onAppear {
+            reload()
+            reloadInbox()
+        }
         .fileExporter(
             isPresented: $showExporter,
             document: exportDocument,
             contentType: .json,
             defaultFilename: exportName
         ) { _ in }
-        // 文件选择器用 UIKit 封装：SwiftUI 的 .fileImporter 在 NavigationStack
-        // 子页面里经常不回调，表现就是「点文件没反应」。
-        .sheet(isPresented: $showPicker) {
-            BackupDocumentPicker(
-                onPick: { url in
-                    showPicker = false
-                    load(url)
-                },
-                onCancel: { showPicker = false }
-            )
-            .ignoresSafeArea()
-        }
         .overlay {
             if let pending = pendingBackup {
                 PeaConfirmDialog(
@@ -117,9 +109,9 @@ struct DataHealthView: View {
                 .buttonStyle(PeaPrimaryButtonStyle())
 
                 Button {
-                    showPicker = true
+                    openPicker()
                 } label: {
-                    Label("导入备份", systemImage: "square.and.arrow.down")
+                    Label("从「文件」选择备份", systemImage: "square.and.arrow.down")
                 }
                 .buttonStyle(PeaSecondaryButtonStyle())
 
@@ -127,6 +119,60 @@ struct DataHealthView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(PeaTheme.muted)
                     .multilineTextAlignment(.center)
+            }
+        }
+    }
+
+    /// 文件选择器直接把备份放进「文件 → 我的 iPhone → 豌豆」时的备用入口。
+    private var inboxCard: some View {
+        PeaCard(padding: 0) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("App 文件夹里的备份").font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    Button("刷新") { reloadInbox() }
+                        .buttonStyle(PeaCompactGhostStyle())
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
+                .padding(.bottom, 6)
+
+                Text("打开「文件」App → 我的 iPhone → 豌豆，把备份拷进这个文件夹，它就会出现在下面，点「导入」即可。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(PeaTheme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 10)
+
+                if inbox.isEmpty {
+                    Text("文件夹里还没有备份文件")
+                        .font(.system(size: 12))
+                        .foregroundStyle(PeaTheme.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 14)
+                } else {
+                    ForEach(inbox, id: \.self) { url in
+                        Divider().padding(.leading, 14)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(url.lastPathComponent)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Text(fileSizeText(url))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(PeaTheme.muted)
+                            }
+                            Spacer()
+                            Button("导入") { load(url) }
+                                .buttonStyle(PeaCompactGhostStyle())
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                    }
+                    .padding(.bottom, 6)
+                }
             }
         }
     }
@@ -192,6 +238,37 @@ struct DataHealthView: View {
         snapshots = store.snapshots()
     }
 
+    private func reloadInbox() {
+        inbox = store.inboxBackups()
+    }
+
+    private func fileSizeText(_ url: URL) -> String {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        return "\(max(1, size / 1024)) KB"
+    }
+
+    private func openPicker() {
+        BackupPicker.present(
+            onPick: { url in load(url, temporary: true) },
+            onCancel: {}
+        )
+    }
+
+    /// 读文件并解析。解析成功才弹确认框，解析失败直接说明原因，
+    /// 不会出现「点了文件却什么都没发生」。
+    private func load(_ url: URL, temporary: Bool = false) {
+        do {
+            let ledger = try store.prepareImport(from: url)
+            pendingBackup = PendingBackup(fileName: url.lastPathComponent, ledger: ledger)
+            // 选择器复制到临时目录的副本，读完就删，不占空间；
+            // App 文件夹里的是你自己的文件，保留不动。
+            if temporary { try? FileManager.default.removeItem(at: url) }
+        } catch {
+            store.show("导入失败：\(importFailureText(error))", kind: .failure)
+        }
+        reloadInbox()
+    }
+
     private func exportBackup() {
         do {
             let result = try store.exportBackupData()
@@ -203,20 +280,6 @@ struct DataHealthView: View {
             store.show(error.localizedDescription, kind: .failure)
         }
     }
-
-    /// 读文件并解析。解析成功才弹确认框，解析失败直接说明原因，
-    /// 不会出现「点了文件却什么都没发生」。
-    private func load(_ url: URL) {
-        do {
-            let ledger = try store.prepareImport(from: url)
-            pendingBackup = PendingBackup(fileName: url.lastPathComponent, ledger: ledger)
-            // 系统复制到临时目录的副本，读完就删，不占空间
-            try? FileManager.default.removeItem(at: url)
-        } catch {
-            store.show("导入失败：\(importFailureText(error))", kind: .failure)
-        }
-    }
-
     private func applyPendingImport() {
         guard let pending = pendingBackup else { return }
         store.applyImport(pending.ledger)
