@@ -90,7 +90,7 @@ struct ProductsView: View {
         case .productsLowStock:
             lowStockFirst = true
             store.jump = nil
-        case .reportSales, .reportExpenses:
+        case .reportSales, .reportExpenses, .reportTodayReturns:
             break   // 报表页自己消费
         }
     }
