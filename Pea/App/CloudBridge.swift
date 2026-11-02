@@ -49,8 +49,11 @@ final class CloudBridge {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
+        // iOS 没有 App Sandbox 的 security-scope 书签选项（那是 macOS 的），
+        // 从文件选择器拿到的 URL 本身就是安全作用域，存普通书签即可，
+        // 解析出来后照样要 startAccessingSecurityScopedResource。
         let bookmark = try url.bookmarkData(
-            options: [.withSecurityScope],
+            options: [],
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         )
@@ -139,7 +142,7 @@ final class CloudBridge {
         var stale = false
         return try? URL(
             resolvingBookmarkData: bookmark,
-            options: [.withSecurityScope],
+            options: [],
             relativeTo: nil,
             bookmarkDataIsStale: &stale
         )
