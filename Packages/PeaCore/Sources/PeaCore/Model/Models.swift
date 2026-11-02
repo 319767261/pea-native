@@ -26,7 +26,7 @@ public struct Product: Identifiable, Codable, Hashable, Sendable {
         price: Money,
         cost: Money = .zero,
         stock: Int = 0,
-        lowStock: Int = 10,
+        lowStock: Int = 3,
         externalBarcode: Bool = false,
         createdAt: Date = .now
     ) {

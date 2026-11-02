@@ -70,7 +70,7 @@ extension Ledger {
         price: Money,
         cost: Money,
         stock: Int,
-        lowStock: Int = 10,
+        lowStock: Int = 3,
         externalBarcode: Bool = false,
         at time: Date = .now
     ) throws -> Product {
@@ -282,7 +282,7 @@ extension Ledger {
         price: Money,
         cost: Money,
         quantity: Int,
-        lowStock: Int = 10,
+        lowStock: Int = 3,
         at time: Date = .now
     ) throws -> Product {
         guard quantity >= 1 else { throw LedgerError.invalidQuantity }

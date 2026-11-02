@@ -49,7 +49,7 @@ public enum WebBackupImporter {
                     price: money(item["price"]),
                     cost: money(item["cost"]),
                     stock: integer(item["stock"]),
-                    lowStock: integer(item["low"], fallback: 10),
+                    lowStock: integer(item["low"], fallback: 3),
                     externalBarcode: boolean(item["external"]),
                     createdAt: date(item["createdAt"])
                 )

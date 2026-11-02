@@ -255,7 +255,7 @@ struct ProductEditorSheet: View {
     @State private var priceText = ""
     @State private var costText = ""
     @State private var stockText = "0"
-    @State private var lowText = "10"
+    @State private var lowText = "3"
     @State private var showDeleteConfirm = false
     @State private var showScanner = false
 
@@ -299,7 +299,7 @@ struct ProductEditorSheet: View {
                             Divider()
                             field("库存", text: $stockText, placeholder: "0", keyboard: .numberPad)
                             Divider()
-                            field("低库存预警线", text: $lowText, placeholder: "10", keyboard: .numberPad)
+                            field("低库存预警线", text: $lowText, placeholder: "3", keyboard: .numberPad)
                         }
                     }
 
@@ -434,7 +434,7 @@ struct ProductEditorSheet: View {
         let price = Money(string: priceText) ?? .zero
         let cost = Money(string: costText) ?? .zero
         let stock = Int(stockText) ?? 0
-        let low = Int(lowText) ?? 10
+        let low = Int(lowText) ?? 3
 
         if var product = existing {
             product.name = trimmedName
