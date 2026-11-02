@@ -214,6 +214,7 @@ struct ProductEditorSheet: View {
     @State private var stockText = "0"
     @State private var lowText = "10"
     @State private var showDeleteConfirm = false
+    @State private var showScanner = false
 
     private var isEditing: Bool {
         if case .edit = target { return true }
@@ -233,7 +234,7 @@ struct ProductEditorSheet: View {
                         VStack(spacing: 14) {
                             field("商品名称", text: $name, placeholder: "如：纯棉家居服")
                             Divider()
-                            field("货号", text: $code, placeholder: "如：6901234567890", keyboard: .numbersAndPunctuation)
+                            codeRow
                             Divider()
                             HStack {
                                 Text("分类").font(.system(size: 14, weight: .medium))
@@ -306,6 +307,12 @@ struct ProductEditorSheet: View {
                 }
             }
             .onAppear(perform: load)
+            // 扫到的条码直接填进货号，省去手敲一长串数字
+            .sheet(isPresented: $showScanner) {
+                BarcodeScannerSheet { scanned in
+                    code = scanned
+                }
+            }
         }
         .presentationDetents([.large])
     }
@@ -314,6 +321,35 @@ struct ProductEditorSheet: View {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
             && !code.trimmingCharacters(in: .whitespaces).isEmpty
             && (Money(string: priceText) ?? .zero) > .zero
+    }
+
+    /// 货号一行：右侧多一个扫码按钮，扫到的条码直接填进来。
+    private var codeRow: some View {
+        HStack(spacing: 8) {
+            Text("货号").font(.system(size: 14, weight: .medium))
+            Spacer(minLength: 8)
+            TextField("如：6901234567890", text: $code)
+                .keyboardType(.numbersAndPunctuation)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .frame(maxWidth: 150)
+            Button {
+                showScanner = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "barcode.viewfinder")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("扫码").font(.system(size: 12, weight: .medium))
+                }
+                .foregroundStyle(PeaTheme.primaryDark)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(PeaTheme.primarySoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private func field(
