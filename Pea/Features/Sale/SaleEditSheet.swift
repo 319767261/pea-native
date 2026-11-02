@@ -273,13 +273,24 @@ struct SaleEditSheet: View {
 
     private var returnedAllCard: some View {
         PeaCard {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Label("这单已经全部退掉了", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(PeaTheme.primaryDark)
                 Text("成交 \(sale?.quantity ?? 0) 件，已退 \(returned) 件，库存已经加回去了。")
                     .font(.system(size: 12))
                     .foregroundStyle(PeaTheme.muted)
+                Text("顾客又说不退了的话，可以撤销这笔退货。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(PeaTheme.muted)
+
+                Button {
+                    undoAllReturns()
+                } label: {
+                    Text("撤销退货，恢复 \(sale?.quantity ?? 0) 件")
+                }
+                .buttonStyle(PeaSecondaryButtonStyle())
+                .padding(.top, 2)
             }
         }
     }
@@ -326,6 +337,23 @@ struct SaleEditSheet: View {
         guard let outcome else { return }
         let money = outcome.returnRecord?.total ?? (unitPrice * back)
         store.show("已整单退货 \(back) 件，退款 \(money.formatted)，库存已退回", kind: .success)
+        dismiss()
+    }
+
+    /// 顾客反悔：把这一单的退货全部撤掉，件数恢复成原成交件数，库存重新扣回。
+    /// 走的就是 `editSale` 的「改多」分支——它会优先冲销已有的退货记录。
+    private func undoAllReturns() {
+        guard let sale else { return }
+        // 退回来的货已经卖掉了一部分，库存不够就别硬撤，否则库存会变成负数
+        guard availableStock >= sale.quantity else {
+            store.show("库存只剩 \(availableStock) 件，不够恢复这一单", kind: .failure)
+            return
+        }
+        let outcome: Ledger.SaleEditOutcome? = store.mutate { ledger in
+            try ledger.editSale(id: saleID, quantity: sale.quantity, price: sale.price)
+        }
+        guard outcome != nil else { return }
+        store.show("已撤销退货，这单恢复为 \(sale.quantity) 件", kind: .success)
         dismiss()
     }
 }

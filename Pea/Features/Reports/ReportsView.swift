@@ -583,9 +583,11 @@ struct ReportsView: View {
                                 Text(row.name)
                                     .font(.system(size: 14, weight: .medium))
                                     .lineLimit(1)
-                                Text("[\(row.category)] 销 \(row.quantity) 件")
+                                Text(row.quantity < 0
+                                     ? "[\(row.category)] 退 \(-row.quantity) 件"
+                                     : "[\(row.category)] 销 \(row.quantity) 件")
                                     .font(.system(size: 11))
-                                    .foregroundStyle(PeaTheme.muted)
+                                    .foregroundStyle(row.quantity < 0 ? PeaTheme.warning : PeaTheme.muted)
                             }
                             Spacer(minLength: 8)
                             VStack(alignment: .trailing, spacing: 3) {

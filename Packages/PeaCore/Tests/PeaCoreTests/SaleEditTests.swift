@@ -115,6 +115,60 @@ final class SaleEditTests: XCTestCase {
         XCTAssertEqual(all.returnedQuantity, 3)
     }
 
+    /// 整单退掉后顾客又反悔：退货记录应被撤销，件数和库存都回到原样
+    func testUndoReturnAllRestoresSale() throws {
+        var (ledger, product, sale) = try fixture()
+
+        _ = try ledger.editSale(id: sale.id, quantity: 0, price: 129)
+        XCTAssertEqual(ledger.returns.count, 1)
+        XCTAssertEqual(ledger.product(id: product.id)?.stock, 10)
+
+        _ = try ledger.editSale(id: sale.id, quantity: 3, price: 129)
+
+        XCTAssertTrue(ledger.returns.isEmpty, "顾客反悔后这笔退货应当消失")
+        XCTAssertEqual(ledger.sales[0].quantity, 3, "成交件数保持原样")
+        XCTAssertEqual(ledger.product(id: product.id)?.stock, 7, "库存重新扣回")
+        XCTAssertEqual(ledger.sales[0].profit, Money(387 - 180))
+        XCTAssertEqual(Reporter.allTimeStats(for: ledger).netSale, Money(387))
+    }
+
+    /// 只撤销一部分：退 2 件后改回 3 件，只冲掉 1 件退货
+    func testUndoPartOfReturnCancelsOnlyDifference() throws {
+        var (ledger, product, sale) = try fixture()
+
+        _ = try ledger.editSale(id: sale.id, quantity: 1, price: 129)
+        XCTAssertEqual(ledger.returnedQuantity(saleID: sale.id), 2)
+        let firstReturn = try XCTUnwrap(ledger.returns.first)
+
+        // 退的那 2 件里，有 1 件顾客又要了
+        _ = try ledger.editSale(id: sale.id, quantity: 2, price: 129)
+
+        XCTAssertEqual(ledger.returnedQuantity(saleID: sale.id), 1)
+        XCTAssertEqual(ledger.returns.count, 1, "同一笔退货只减件数，不新开记录")
+        XCTAssertEqual(ledger.returns[0].id, firstReturn.id)
+        XCTAssertEqual(ledger.returns[0].total, Money(129), "退款额随件数一起减")
+        XCTAssertEqual(ledger.product(id: product.id)?.stock, 8)
+        XCTAssertEqual(ledger.sales[0].quantity, 3)
+    }
+
+    /// 退货的货已经卖掉了，撤销时库存不够，应拦住而不是把库存做成负数
+    func testUndoReturnFailsWhenStockSoldOut() throws {
+        var (ledger, product, sale) = try fixture()
+
+        _ = try ledger.editSale(id: sale.id, quantity: 0, price: 129)
+        XCTAssertEqual(ledger.product(id: product.id)?.stock, 10)
+
+        // 退回来的 10 件又卖出 9 件，只剩 1 件
+        _ = try ledger.recordSale(productID: product.id, quantity: 9, price: 129)
+        XCTAssertEqual(ledger.product(id: product.id)?.stock, 1)
+
+        XCTAssertThrowsError(try ledger.editSale(id: sale.id, quantity: 3, price: 129)) { error in
+            XCTAssertEqual(error as? LedgerError, .insufficientStock(available: 1))
+        }
+        XCTAssertEqual(ledger.returns.count, 1, "抛错后不能留下改了一半的数据")
+        XCTAssertEqual(ledger.sales[0].quantity, 3)
+    }
+
     func testChangingPriceAlsoUpdatesEarlierRefunds() throws {
         var (ledger, _, sale) = try fixture()
 
@@ -139,17 +193,24 @@ final class SaleEditTests: XCTestCase {
         }
     }
 
-    func testReturnFromOtherSheetStillCapsTotal() throws {
+    /// 先在「销售退货」页按商品汇总退 2 件，再从流水上退剩余 1 件：
+    /// 汇总退的件数会落到具体成交上，页面看到净成交 1 件，退完为止，不会超退也不会卡死。
+    func testReturnFromOtherSheetThenEditReturnsRemainder() throws {
         var (ledger, product, sale) = try fixture()
 
-        // 先在「销售退货」页按商品汇总退了 2 件
         try ledger.recordReturn(key: .product(product.id), quantity: 2, price: 129)
+        XCTAssertEqual(ledger.netQuantity(of: ledger.sales[0]), 1)
 
-        // 再从流水上把净件数改成 0，只剩 1 件可退，不能超退
-        XCTAssertThrowsError(try ledger.editSale(id: sale.id, quantity: 0, price: 129)) { error in
-            XCTAssertEqual(error as? LedgerError, .returnExceedsSold(left: 1))
+        let outcome = try ledger.editSale(id: sale.id, quantity: 0, price: 129)
+        XCTAssertEqual(outcome.returnedQuantity, 1)
+        XCTAssertEqual(ledger.returns.reduce(0) { $0 + $1.quantity }, 3)
+        XCTAssertEqual(ledger.product(id: product.id)?.stock, 10)
+        XCTAssertEqual(ledger.netQuantity(of: ledger.sales[0]), 0)
+
+        // 已经退光，退货池里不再有这件货
+        XCTAssertThrowsError(try ledger.recordReturn(key: .product(product.id), quantity: 1, price: 129)) { error in
+            XCTAssertEqual(error as? LedgerError, .productNotFound)
         }
-        XCTAssertEqual(ledger.returns.count, 1)
     }
 
     func testBackupKeepsSaleLink() throws {

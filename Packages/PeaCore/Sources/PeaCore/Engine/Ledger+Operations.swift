@@ -53,6 +53,11 @@ public struct ReturnableItem: Identifiable, Hashable, Sendable {
     public var lastPrice: Money
     public var lastCost: Money
     public var lastTime: Date
+    /// 「先卖先退」时下一件要退的货，当时卖多少钱。
+    /// 同款卖过两个价位时，退货页的默认退款额得按这一件算，而不是最近一次的价格。
+    public var nextPrice: Money
+    /// 还能退的每一件各自的成交价，按先卖先退排好队；退货页用它预估退款总额。
+    public var pendingPrices: [Money]
 
     public var id: ReturnableKey { key }
     /// 还能退几件
@@ -164,6 +169,21 @@ extension Ledger {
 
     /// 只统计「卖出过、且还没退完」的货；商品已删除也能退。
     public func returnableItems() -> [ReturnableItem] {
+        // 每条成交已经退了几件
+        var returnedBySale: [UUID: Int] = [:]
+        for record in returns {
+            if let id = record.saleID { returnedBySale[id, default: 0] += record.quantity }
+        }
+
+        // 按「先卖先退」，把还能退的每一件的成交价排成队
+        var pending: [ReturnableKey: [Money]] = [:]
+        for sale in sales.sorted(by: { $0.time < $1.time }) {
+            let key: ReturnableKey = sale.productID.map { .product($0) } ?? .code(sale.code)
+            let left = sale.quantity - (returnedBySale[sale.id] ?? 0)
+            guard left > 0 else { continue }
+            pending[key, default: []].append(contentsOf: Array(repeating: sale.price, count: left))
+        }
+
         var map: [ReturnableKey: ReturnableItem] = [:]
 
         for sale in sales {
@@ -187,7 +207,9 @@ extension Ledger {
                     returned: 0,
                     lastPrice: sale.price,
                     lastCost: sale.cost,
-                    lastTime: sale.time
+                    lastTime: sale.time,
+                    nextPrice: sale.price,
+                    pendingPrices: []
                 )
             }
         }
@@ -200,11 +222,27 @@ extension Ledger {
             }
         }
 
+        for key in map.keys {
+            guard let prices = pending[key] else { continue }
+            map[key]?.pendingPrices = prices
+            if let first = prices.first { map[key]?.nextPrice = first }
+        }
+
         return map.values
             .filter { $0.left > 0 }
             .sorted { $0.lastTime > $1.lastTime }
     }
 
+    /// 记一笔退货。
+    ///
+    /// - 指定了 `saleID`（从成交记录里退）：整笔挂在那一单上，成本用那一单的快照。
+    /// - 没指定（从「销售退货」页按商品汇总退）：按**先卖先退**摊到当时的几笔成交上，
+    ///   每一件都用它自己那一单的成本冲减。同一件货两次进货价不同、又全部退光时，
+    ///   成本才不会多冲或漏冲（以前统一按最近一次成本算，会把毛利算成正的）。
+    /// - `useSalePrice` 为真时，每件按它当时卖出的价格退（退货页没改价时的默认行为）；
+    ///   为假时统一按 `price` 退（用户手填了退款额）。
+    ///
+    /// 摊派后每笔退货都带着 `saleID`，所以流水页看到的「已退几件」和报表口径一致。
     @discardableResult
     public mutating func recordReturn(
         key: ReturnableKey,
@@ -212,8 +250,9 @@ extension Ledger {
         price: Money,
         cost: Money? = nil,
         saleID: UUID? = nil,
+        useSalePrice: Bool = false,
         at time: Date = .now
-    ) throws -> SaleReturn {
+    ) throws -> [SaleReturn] {
         guard quantity >= 1 else { throw LedgerError.invalidQuantity }
         guard price > .zero else { throw LedgerError.invalidPrice }
         guard let item = returnableItems().first(where: { $0.key == key }) else {
@@ -223,26 +262,77 @@ extension Ledger {
             throw LedgerError.returnExceedsSold(left: item.left)
         }
 
-        let total = price * quantity
+        // 先算出这笔退货摊到哪几单、每单几件，全部校验通过后再动数据
+        var plan: [(sale: Sale, quantity: Int)] = []
+        if let saleID {
+            guard let sale = sales.first(where: { $0.id == saleID }) else {
+                throw LedgerError.saleNotFound
+            }
+            let left = max(0, sale.quantity - returnedQuantity(saleID: saleID))
+            guard quantity <= left else {
+                throw LedgerError.returnExceedsSold(left: left)
+            }
+            plan = [(sale, quantity)]
+        } else {
+            var remaining = quantity
+            for sale in sales.sorted(by: { $0.time < $1.time }) {
+                let saleKey: ReturnableKey = sale.productID.map { .product($0) } ?? .code(sale.code)
+                guard saleKey == key else { continue }
+                let left = max(0, sale.quantity - returnedQuantity(saleID: sale.id))
+                guard left > 0 else { continue }
+                let take = min(left, remaining)
+                plan.append((sale, take))
+                remaining -= take
+                if remaining == 0 { break }
+            }
+            guard remaining == 0 else {
+                throw LedgerError.returnExceedsSold(left: item.left)
+            }
+        }
+
         if let productID = item.productID, let index = products.firstIndex(where: { $0.id == productID }) {
             products[index].stock += quantity
         }
 
-        let record = SaleReturn(
-            time: time,
-            saleID: saleID,
-            productID: item.productID,
-            code: item.code,
-            name: item.name,
-            category: item.category,
-            price: price,
-            quantity: quantity,
-            total: total,
-            // 按单退货时用那一单的成本快照，汇总退货时沿用最近一次成交的成本
-            cost: cost ?? item.lastCost
-        )
-        returns.append(record)
-        return record
+        var records: [SaleReturn] = []
+        for entry in plan {
+            let unitPrice = useSalePrice ? entry.sale.price : price
+            records.append(
+                SaleReturn(
+                    time: time,
+                    saleID: entry.sale.id,
+                    productID: item.productID,
+                    code: item.code,
+                    name: item.name,
+                    category: item.category,
+                    price: unitPrice,
+                    quantity: entry.quantity,
+                    total: unitPrice * entry.quantity,
+                    cost: cost ?? entry.sale.cost
+                )
+            )
+        }
+        returns.append(contentsOf: records)
+        for record in records {
+            if let id = record.saleID { refreshProfit(saleID: id) }
+        }
+        return records
+    }
+
+    /// 重算一条流水的净毛利：成交额 − 这一单退掉的款 − 成本 × 净件数。
+    ///
+    /// 不管退货是从流水页改件数来的，还是从「销售退货」页来的，都会走这里，
+    /// 所以首页流水上那行「毛利」始终是扣掉退货之后的真实值。
+    mutating func refreshProfit(saleID: UUID) {
+        guard let index = sales.firstIndex(where: { $0.id == saleID }) else { return }
+        var refund = Money.zero
+        var returned = 0
+        for record in returns where record.saleID == saleID {
+            refund += record.total
+            returned += record.quantity
+        }
+        let net = max(0, sales[index].quantity - returned)
+        sales[index].profit = sales[index].total - refund - sales[index].cost * net
     }
 
     // MARK: 编辑成交
@@ -267,6 +357,16 @@ extension Ledger {
     /// 这条流水当前净成交件数 = 成交件数 − 已退件数。
     public func netQuantity(of sale: Sale) -> Int {
         max(0, sale.quantity - returnedQuantity(saleID: sale.id))
+    }
+
+    /// 这条流水退掉的钱
+    public func refundAmount(on saleID: UUID) -> Money {
+        returns.reduce(Money.zero) { $0 + ($1.saleID == saleID ? $1.total : .zero) }
+    }
+
+    /// 这条流水当前实收 = 成交额 − 退款
+    public func netAmount(of sale: Sale) -> Money {
+        sale.total - refundAmount(on: sale.id)
     }
 
     /// 编辑一条成交：改件数、改单价。
@@ -304,19 +404,38 @@ extension Ledger {
                 price: price,
                 cost: sale.cost,
                 saleID: sale.id
-            )
+            ).first
             returnedNow = back
         } else if quantity > net {
-            // 补录：多卖的件数从库存里扣
+            // 顾客又说不退了 / 记漏了件数。先撤销这单已有的退货，剩下的才是真的补录，
+            // 这样「退 1 件又反悔」不会把成交件数从 2 悄悄改成 3。
             let extra = quantity - net
-            guard let productID = sale.productID,
-                  let productIndex = products.firstIndex(where: { $0.id == productID })
-            else { throw LedgerError.productNotFound }
-            guard extra <= products[productIndex].stock else {
-                throw LedgerError.insufficientStock(available: products[productIndex].stock)
+            var cancellable = 0
+            for record in returns where record.saleID == id {
+                cancellable += record.quantity
             }
-            products[productIndex].stock -= extra
-            sale.quantity += extra
+            let addBack = max(0, extra - cancellable)
+
+            if let productID = sale.productID,
+               let productIndex = products.firstIndex(where: { $0.id == productID }) {
+                guard extra <= products[productIndex].stock else {
+                    throw LedgerError.insufficientStock(available: products[productIndex].stock)
+                }
+                products[productIndex].stock -= extra
+            } else if addBack > 0 {
+                throw LedgerError.productNotFound
+            }
+
+            var toCancel = extra
+            for i in returns.indices.reversed() where returns[i].saleID == id && toCancel > 0 {
+                let take = min(returns[i].quantity, toCancel)
+                returns[i].quantity -= take
+                returns[i].total = returns[i].price * returns[i].quantity
+                toCancel -= take
+            }
+            returns.removeAll { $0.saleID == id && $0.quantity <= 0 }
+
+            if addBack > 0 { sale.quantity += addBack }
         }
 
         // 改单价时，这条流水之前退过的款也跟着改成新单价，
@@ -331,8 +450,9 @@ extension Ledger {
         sale.price = price
         sale.total = price * sale.quantity
         sale.discount = max(.zero, sale.originalPrice * sale.quantity - sale.total)
-        sale.profit = sale.total - sale.cost * sale.quantity
         sales[index] = sale
+        // 毛利要带上这单的退货一起算，不能只按成交额减成本
+        refreshProfit(saleID: id)
 
         return SaleEditOutcome(
             sale: sale,

@@ -23,6 +23,19 @@ struct ReturnSheet: View {
     private var price: Money { Money(string: priceText) ?? .zero }
     private var total: Money { price * quantity }
 
+    /// 默认价没动过时，每件按它当时卖出的价格退；手改过就统一按手填的价退。
+    private var usingSalePrices: Bool {
+        selected.map { price == $0.nextPrice } ?? false
+    }
+
+    /// 退款合计：按先卖先退，逐件累加各自的成交价
+    private var refundTotal: Money {
+        guard let item = selected, usingSalePrices else { return total }
+        let prices = item.pendingPrices.prefix(max(0, quantity))
+        guard prices.count == quantity else { return total }
+        return prices.reduce(Money.zero, +)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -58,6 +71,10 @@ struct ReturnSheet: View {
                                             .multilineTextAlignment(.center)
                                             .frame(width: 50)
                                             .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                            .onChange(of: quantity) { _, value in
+                                                // 手输的数字也夹在 1…可退件数之间，避免超量退款
+                                                quantity = min(max(1, value), item.left)
+                                            }
                                         Button { if quantity < item.left { quantity += 1 } } label: {
                                             Image(systemName: "plus").frame(width: 38, height: 34)
                                         }
@@ -87,7 +104,7 @@ struct ReturnSheet: View {
                                 HStack {
                                     Text("退款合计").font(.system(size: 14, weight: .medium))
                                     Spacer()
-                                    AmountText(money: total, size: 22, color: PeaTheme.warning)
+                                    AmountText(money: refundTotal, size: 22, color: PeaTheme.warning)
                                 }
                             }
                         }
@@ -181,18 +198,27 @@ struct ReturnSheet: View {
         withAnimation(.snappy) {
             selected = item
             quantity = 1
-            priceText = item.lastPrice.plainString
+            priceText = item.nextPrice.plainString
         }
     }
 
     private func confirm(_ item: ReturnableItem) {
         let qty = quantity
         let unitPrice = price
-        let record: SaleReturn? = store.mutate { ledger in
-            try ledger.recordReturn(key: item.key, quantity: qty, price: unitPrice)
+        // 汇总退货会按「先卖先退」拆成几笔挂在对应的成交上，退回的是数组
+        let bySalePrice = usingSalePrices
+        let records: [SaleReturn]? = store.mutate { ledger in
+            try ledger.recordReturn(
+                key: item.key,
+                quantity: qty,
+                price: unitPrice,
+                useSalePrice: bySalePrice
+            )
         }
-        guard let record else { return }
-        store.show("退货成功：\(record.name) ×\(qty)，退款 \(record.total.formatted)", kind: .success)
+        guard let records, let first = records.first else { return }
+        let totalQty = records.reduce(0) { $0 + $1.quantity }
+        let refund = records.reduce(Money.zero) { $0 + $1.total }
+        store.show("退货成功：\(first.name) ×\(totalQty)，退款 \(refund.formatted)", kind: .success)
         dismiss()
     }
 }

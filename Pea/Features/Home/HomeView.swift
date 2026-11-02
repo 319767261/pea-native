@@ -235,6 +235,7 @@ struct HomeView: View {
 
     private func saleRow(_ sale: Sale) -> some View {
         let returned = store.ledger.returnedQuantity(saleID: sale.id)
+        let net = store.ledger.netQuantity(of: sale)
         return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
@@ -266,10 +267,10 @@ struct HomeView: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
-                Text(sale.total.formatted)
+                Text(store.ledger.netAmount(of: sale).formatted)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                Text("×\(sale.quantity) · 毛利 \(sale.profit.formatted)")
+                Text("×\(net) · 毛利 \(sale.profit.formatted)")
                     .font(.system(size: 11))
                     .foregroundStyle(PeaTheme.muted)
                     .monospacedDigit()

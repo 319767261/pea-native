@@ -271,7 +271,14 @@ public enum Reporter {
         }
         for record in ledger.returns where interval.contains(record.time) {
             let key: ReturnableKey = record.productID.map { .product($0) } ?? .code(record.code)
-            guard var row = map[key] else { continue }
+            // 这一区间里只退了货、没有卖出时，也要留一行负数，
+            // 否则排行的销量/金额和上面的总账对不上（例如 11 月退 10 月的货）。
+            var row = map[key] ?? RankRow(
+                key: key,
+                productID: record.productID,
+                name: record.name,
+                category: record.category
+            )
             row.quantity -= record.quantity
             row.amount -= record.total
             row.cost -= record.cost * record.quantity
