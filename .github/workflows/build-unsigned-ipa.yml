@@ -99,6 +99,18 @@ jobs:
           set -euo pipefail
           APP="build/Build/Products/Release-iphoneos/Pea.app"
           test -d "$APP" || { echo "没有产出 .app，先看上面的编译错误"; exit 1; }
+          # Xcode 的 INFOPLIST_KEY_ 白名单里没有 UIFileSharingEnabled，
+          # 光写在工程设置里会在生成 Info.plist 时被静默丢掉，
+          # 结果是「文件」App 里看不到本 App 的文件夹。
+          # 这里在打包前补写，并读回校验，缺一项就让构建失败。
+          PB=/usr/libexec/PlistBuddy
+          for KEY in UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
+            $PB -c "Add :$KEY bool true" "$APP/Info.plist" 2>/dev/null \
+              || $PB -c "Set :$KEY true" "$APP/Info.plist"
+            VALUE=$($PB -c "Print :$KEY" "$APP/Info.plist")
+            echo "$KEY = $VALUE"
+            test "$VALUE" = "true" || { echo "$KEY 写入失败"; exit 1; }
+          done
           rm -rf out && mkdir -p out/Payload
           cp -R "$APP" out/Payload/
           cd out
