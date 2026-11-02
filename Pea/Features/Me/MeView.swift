@@ -27,7 +27,7 @@ struct MeView: View {
                             NavigationLink {
                                 DataHealthView()
                             } label: {
-                                rowLabel("数据健康", detail: "备份与云同步", icon: "externaldrive.badge.checkmark", tint: PeaTheme.success)
+                                rowLabel("数据健康", detail: "导出与导入", icon: "externaldrive.badge.checkmark", tint: PeaTheme.success)
                             }
                             .buttonStyle(.plain)
                         }
