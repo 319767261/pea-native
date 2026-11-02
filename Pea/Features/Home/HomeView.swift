@@ -107,7 +107,7 @@ struct HomeView: View {
             action(.returning, "销售退货", "arrow.uturn.backward", PeaTheme.warning, PeaTheme.warningSoft)
             action(.expense, "费用支出", "yensign.circle.fill", PeaTheme.warning, PeaTheme.warningSoft)
             action(.stocktake, "库存盘点", "checklist", PeaTheme.violet, PeaTheme.violetSoft)
-            action(.stockValue, "库存金额", "banknote.fill", PeaTheme.primaryDark, PeaTheme.primarySoft)
+            action(.stockValue, "库存金额", WarehouseCoinsIcon.symbolName, PeaTheme.primaryDark, PeaTheme.primarySoft)
         }
     }
 
@@ -116,9 +116,7 @@ struct HomeView: View {
             activeSheet = target
         } label: {
             VStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(tint)
+                glyph(icon, tint: tint, soft: soft)
                     .frame(width: 44, height: 44)
                     .background(soft, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 Text(title)
@@ -135,6 +133,20 @@ struct HomeView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    /// 快捷入口的图标。SF Symbol 直接显示；库存金额换成自绘的「仓库 + 硬币」，
+    /// 线宽和配色跟着入口的 tint 走，和其它五格保持同一套视觉。
+    @ViewBuilder
+    private func glyph(_ name: String, tint: Color, soft: Color) -> some View {
+        if name == WarehouseCoinsIcon.symbolName {
+            WarehouseCoinsIcon(color: tint, maskColor: soft)
+                .frame(width: 28, height: 28)
+        } else {
+            Image(systemName: name)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(tint)
+        }
     }
 
     // MARK: 累计
