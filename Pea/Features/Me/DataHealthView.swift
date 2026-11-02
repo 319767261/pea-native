@@ -235,9 +235,8 @@ struct DataHealthView: View {
             return backupError.errorDescription ?? "文件无法识别"
         }
         let nsError = error as NSError
-        if nsError.domain == NSCocoaErrorDomain,
-           let code = CocoaError.Code(rawValue: nsError.code) {
-            switch code {
+        if nsError.domain == NSCocoaErrorDomain {
+            switch CocoaError.Code(rawValue: nsError.code) {
             case .fileReadNoPermission:
                 return "没有权限读取这个文件，请先把它存到「文件」App 再试"
             case .fileReadNoSuchFile:
