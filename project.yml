@@ -17,13 +17,21 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 
+# 业务逻辑作为本地 Swift 包引入，界面层用 import PeaCore 访问。
+# 这样核心层单独编译一次，也能在 Linux 上跑 swift test。
+packages:
+  PeaCore:
+    path: Packages/PeaCore
+
 targets:
   Pea:
     type: application
     platform: iOS
     sources:
       - path: Pea
-      - path: Packages/PeaCore/Sources/PeaCore
+    dependencies:
+      - package: PeaCore
+        product: PeaCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wandou.pos
