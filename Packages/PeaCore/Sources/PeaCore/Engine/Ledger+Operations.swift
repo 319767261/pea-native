@@ -379,7 +379,8 @@ extension Ledger {
     public mutating func editSale(
         id: UUID,
         quantity: Int,
-        price: Money
+        price: Money,
+        at time: Date? = nil
     ) throws -> SaleEditOutcome {
         guard let index = sales.firstIndex(where: { $0.id == id }) else {
             throw LedgerError.saleNotFound
@@ -446,6 +447,10 @@ extension Ledger {
                 returns[i].total = price * returns[i].quantity
             }
         }
+
+        // 当时记错日子的话，把这条流水整体挪到正确的日期。件数、退款、成本都不动，
+        // 只是换一天入账——报表的日结、区间统计会跟着变。
+        if let time { sale.time = time }
 
         sale.price = price
         sale.total = price * sale.quantity

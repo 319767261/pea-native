@@ -169,6 +169,44 @@ final class SaleEditTests: XCTestCase {
         XCTAssertEqual(ledger.sales[0].quantity, 3)
     }
 
+    /// 记错日子：整条流水挪到前一天，件数、金额、库存都不受影响，
+    /// 只是报表里从原来那天移到目标那天。
+    func testMoveSaleToAnotherDay() throws {
+        var (ledger, product, sale) = try fixture()
+        let from = TestSupport.date(2026, 10, 1, 10)
+        let to = TestSupport.date(2026, 9, 30, 19)
+
+        let outcome = try ledger.editSale(id: sale.id, quantity: 3, price: 129, at: to)
+
+        XCTAssertEqual(outcome.sale.time, to)
+        XCTAssertEqual(ledger.sales[0].time, to)
+        XCTAssertEqual(ledger.sales[0].quantity, 3)
+        XCTAssertEqual(ledger.sales[0].total, Money(387))
+        XCTAssertEqual(ledger.sales[0].profit, Money(387 - 180))
+        XCTAssertEqual(ledger.product(id: product.id)?.stock, 7, "挪日期不动库存")
+
+        let oldDay = Reporter.stats(for: ledger, in: DayMath.day(containing: from))
+        let newDay = Reporter.stats(for: ledger, in: DayMath.day(containing: to))
+        XCTAssertEqual(oldDay.netSale, Money.zero)
+        XCTAssertEqual(newDay.netSale, Money(387))
+    }
+
+    /// 挪日期时已经退过货的单：退货记录留在退货当天，成交额整体搬家，净额不变
+    func testMoveSaleKeepsItsReturns() throws {
+        var (ledger, _, sale) = try fixture()
+        _ = try ledger.editSale(id: sale.id, quantity: 2, price: 129)
+        let netBefore = Reporter.allTimeStats(for: ledger).netSale
+        let profitBefore = Reporter.allTimeStats(for: ledger).grossProfit
+
+        let to = TestSupport.date(2026, 9, 28, 15)
+        _ = try ledger.editSale(id: sale.id, quantity: 2, price: 129, at: to)
+
+        XCTAssertEqual(ledger.sales[0].time, to)
+        XCTAssertEqual(ledger.returns.count, 1)
+        XCTAssertEqual(Reporter.allTimeStats(for: ledger).netSale, netBefore)
+        XCTAssertEqual(Reporter.allTimeStats(for: ledger).grossProfit, profitBefore)
+    }
+
     func testChangingPriceAlsoUpdatesEarlierRefunds() throws {
         var (ledger, _, sale) = try fixture()
 

@@ -11,6 +11,10 @@ struct SaleSheet: View {
     @State private var quantity = 1
     @State private var priceText = ""
     @State private var scannerPresented = false
+    /// 这单记到什么时候。默认此刻；卖漏了可以往前改到昨天、前天。
+    /// 连续补记同一天时不重置，免得每单都要重选一次。
+    @State private var saleTime = Date.now
+    @State private var timePickerPresented = false
     @FocusState private var focus: Field?
 
     private enum Field { case search, price }
@@ -32,6 +36,11 @@ struct SaleSheet: View {
     private var isPriceChanged: Bool {
         guard let product = selected else { return false }
         return price != product.price
+    }
+
+    /// 成交时间不是今天就说明在补记，界面上给个显眼的提醒，免得下一单也跟着记错天
+    private var isBackdated: Bool {
+        !Calendar.current.isDateInToday(saleTime)
     }
 
     var body: some View {
@@ -74,6 +83,9 @@ struct SaleSheet: View {
                     handleScanned(code)
                 }
             }
+            .sheet(isPresented: $timePickerPresented) {
+                SaleTimePicker(time: $saleTime)
+            }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -84,6 +96,22 @@ struct SaleSheet: View {
     private var pickerView: some View {
         ScrollView {
             VStack(spacing: 12) {
+                if isBackdated {
+                    HStack(spacing: 8) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("补记 \(PeaDate.friendlyDayTimeLabel(saleTime)) 的销售")
+                            .font(.system(size: 12, weight: .medium))
+                        Spacer(minLength: 4)
+                        Button("改回现在") { saleTime = .now }
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(PeaTheme.warning)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(PeaTheme.warningSoft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                }
+
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(PeaTheme.muted)
@@ -226,6 +254,53 @@ struct SaleSheet: View {
                 }
 
                 PeaCard {
+                    Button {
+                        focus = nil
+                        timePickerPresented = true
+                    } label: {
+                        HStack(spacing: 11) {
+                            Image(systemName: isBackdated ? "clock.arrow.circlepath" : "clock")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(isBackdated ? PeaTheme.warning : PeaTheme.primaryDark)
+                                .frame(width: 28, height: 28)
+                                .background(
+                                    (isBackdated ? PeaTheme.warningSoft : PeaTheme.primarySoft),
+                                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                )
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text("成交时间").font(.system(size: 14, weight: .medium))
+                                    if isBackdated {
+                                        Text("补记")
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(PeaTheme.warning)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(PeaTheme.warningSoft, in: Capsule())
+                                    }
+                                }
+                                Text(isBackdated ? "记到\(PeaDate.friendlyDayLabel(saleTime))的账上" : "卖漏了可以改成昨天")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(PeaTheme.muted)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 6)
+                            Text(PeaDate.friendlyDayTimeLabel(saleTime))
+                                .lineLimit(1)
+                                .layoutPriority(1)
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(PeaTheme.ink)
+                                .monospacedDigit()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(PeaTheme.muted.opacity(0.6))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                PeaCard {
                     VStack(spacing: 10) {
                         HStack {
                             Text("合计").font(.system(size: 14, weight: .medium))
@@ -345,13 +420,16 @@ struct SaleSheet: View {
     private func confirm(_ product: Product) {
         let qty = quantity
         let unitPrice = price
+        let when = saleTime
+        let backdated = isBackdated
         let result: Sale? = store.mutate { ledger in
-            try ledger.recordSale(productID: product.id, quantity: qty, price: unitPrice)
+            try ledger.recordSale(productID: product.id, quantity: qty, price: unitPrice, at: when)
         }
         guard let sale = result else { return }
 
         let suffix = sale.discount.isZero ? "" : "（已优惠 \(sale.discount.formatted)）"
-        store.show("开单成功：\(sale.name) ×\(qty)，实收 \(sale.total.formatted)\(suffix)，本单毛利 \(sale.profit.formatted)", kind: .success)
+        let head = backdated ? "已补记到\(PeaDate.friendlyDayLabel(when))：" : "开单成功："
+        store.show("\(head)\(sale.name) ×\(qty)，实收 \(sale.total.formatted)\(suffix)，本单毛利 \(sale.profit.formatted)", kind: .success)
         resetToPicker()
     }
 

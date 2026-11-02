@@ -14,6 +14,8 @@ struct SaleEditSheet: View {
 
     @State private var quantity = 1
     @State private var priceText = ""
+    @State private var saleTime = Date.now
+    @State private var timePickerPresented = false
     @State private var loaded = false
     @State private var confirmingReturnAll = false
     @FocusState private var priceFocused: Bool
@@ -38,9 +40,16 @@ struct SaleEditSheet: View {
         guard let sale else { return .zero }
         return total - sale.cost * quantity
     }
+    /// 改时间只关心「改了哪一分钟」，不比较秒——日历选完回来秒数会被抹平，
+    /// 用整值比较会让页面一打开就显示「有改动」。
+    private var isTimeChanged: Bool {
+        guard let sale else { return false }
+        return abs(saleTime.timeIntervalSince(sale.time)) >= 60
+    }
+
     private var isDirty: Bool {
         guard let sale else { return false }
-        return quantity != netQuantity || price != sale.price
+        return quantity != netQuantity || price != sale.price || isTimeChanged
     }
 
     var body: some View {
@@ -78,6 +87,9 @@ struct SaleEditSheet: View {
                     Button("关闭") { dismiss() }
                 }
             }
+            .sheet(isPresented: $timePickerPresented) {
+                SaleTimePicker(time: $saleTime)
+            }
             .overlay {
                 if confirmingReturnAll {
                     PeaConfirmDialog(
@@ -114,7 +126,7 @@ struct SaleEditSheet: View {
                     badge("[\(sale.category)]", tint: PeaTheme.primaryDark, soft: PeaTheme.primarySoft)
                     badge(sale.code, tint: PeaTheme.muted, soft: PeaTheme.line.opacity(0.5))
                 }
-                Text("成交于 \(PeaDate.dayTimeLabel(sale.time))")
+                Text("成交于 \(PeaDate.friendlyDayTimeLabel(sale.time))")
                     .font(.system(size: 11))
                     .foregroundStyle(PeaTheme.muted)
             }
@@ -167,6 +179,34 @@ struct SaleEditSheet: View {
                             .monospacedDigit()
                     }
                 }
+                Divider()
+
+                Button {
+                    priceFocused = false
+                    timePickerPresented = true
+                } label: {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("成交时间").font(.system(size: 14, weight: .medium))
+                            Text("记错日子可以挪")
+                                .font(.system(size: 11))
+                                .foregroundStyle(PeaTheme.muted)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 6)
+                        Text(PeaDate.friendlyDayTimeLabel(saleTime))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(isTimeChanged ? PeaTheme.warning : PeaTheme.ink)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(PeaTheme.muted.opacity(0.6))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -302,16 +342,19 @@ struct SaleEditSheet: View {
         loaded = true
         quantity = netQuantity
         priceText = sale.price.plainString
+        saleTime = sale.time
     }
 
     private func save() {
         let target = quantity
         let unitPrice = price
+        let when = saleTime
+        let moved = isTimeChanged
         guard unitPrice > .zero else { return }
         priceFocused = false
 
         let outcome: Ledger.SaleEditOutcome? = store.mutate { ledger in
-            try ledger.editSale(id: saleID, quantity: target, price: unitPrice)
+            try ledger.editSale(id: saleID, quantity: target, price: unitPrice, at: when)
         }
         guard let outcome else { return }
 
@@ -320,6 +363,8 @@ struct SaleEditSheet: View {
                 "已退货 \(record.quantity) 件，退款 \(record.total.formatted)，库存已退回",
                 kind: .success
             )
+        } else if moved {
+            store.show("已挪到\(PeaDate.friendlyDayLabel(when))，件数和金额都没动", kind: .success)
         } else {
             store.show("这条流水已更新", kind: .success)
         }

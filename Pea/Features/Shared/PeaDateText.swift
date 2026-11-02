@@ -40,4 +40,29 @@ enum PeaDate {
     static func yearMonthLabel(_ date: Date) -> String {
         formatter("yyyy年M月").string(from: date)
     }
+
+    /// 今天 14:30 / 昨天 14:30 / 11月1日 14:30 / 2025年11月1日 14:30
+    /// 补记的流水要一眼看出记到哪天了，所以近期用「今天 / 昨天」，再往前写具体日期。
+    static func friendlyDayTimeLabel(_ date: Date) -> String {
+        let calendar = Calendar.current
+        let time = timeLabel(date)
+        if calendar.isDateInToday(date) { return "今天 \(time)" }
+        if calendar.isDateInYesterday(date) { return "昨天 \(time)" }
+        if calendar.isDate(date, equalTo: .now, toGranularity: .year) {
+            return "\(formatter("M月d日").string(from: date)) \(time)"
+        }
+        return "\(formatter("yyyy年M月d日").string(from: date)) \(time)"
+    }
+
+    /// 相对今天的说法：今天 / 昨天 / 前天 / 11月1日，只有日期没有时刻
+    static func friendlyDayLabel(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "今天" }
+        if calendar.isDateInYesterday(date) { return "昨天" }
+        if let twoDaysAgo = calendar.date(byAdding: .day, value: -2, to: .now),
+           calendar.isDate(date, inSameDayAs: twoDaysAgo) {
+            return "前天"
+        }
+        return formatter("M月d日").string(from: date)
+    }
 }

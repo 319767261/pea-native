@@ -253,7 +253,8 @@ struct HomeView: View {
                     }
                 }
                 HStack(spacing: 6) {
-                    Text(PeaDate.timeLabel(sale.time))
+                    // 补记的流水会显示「昨天 20:15」，不会和今天同刻的单混在一起
+                    Text(PeaDate.friendlyDayTimeLabel(sale.time))
                     Text("·")
                     Text(sale.code)
                     if !sale.discount.isZero {
