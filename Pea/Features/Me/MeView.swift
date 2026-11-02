@@ -41,7 +41,7 @@ struct MeView: View {
                         }
                     }
 
-                    Text("豌豆 · 原生版 \(AppInfo.version)（Build \(AppInfo.build)）")
+                    Text("豌豆 · 小熊版 \(AppInfo.version)（Build \(AppInfo.build)）")
                         .font(.system(size: 11))
                         .foregroundStyle(PeaTheme.muted)
                         .padding(.top, 4)
@@ -148,15 +148,17 @@ struct AboutSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     PeaCard {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("豌豆 · 原生版").font(.system(size: 17, weight: .bold))
+                            Text("豌豆 · 小熊版").font(.system(size: 17, weight: .bold))
                             Text("版本 \(AppInfo.version)（Build \(AppInfo.build)）")
                                 .font(.system(size: 12))
                                 .foregroundStyle(PeaTheme.muted)
-                            Text("iOS 27 · SwiftUI · SwiftData-free 本地 JSON 存储")
+                            Text("iOS · SwiftUI")
                                 .font(.system(size: 12))
                                 .foregroundStyle(PeaTheme.muted)
                         }
                     }
+
+                    DedicationCard()
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)

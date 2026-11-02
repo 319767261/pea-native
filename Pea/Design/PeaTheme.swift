@@ -27,6 +27,17 @@ enum PeaTheme {
     static let violet = Color(red: 0.545, green: 0.427, blue: 0.749)
     static let violetSoft = Color(red: 0.941, green: 0.925, blue: 0.976)
 
+    /// 关于页祝福语用的彩虹色：红、橙、黄、绿、蓝、紫，按字循环。
+    /// 黄拿得比纯黄深一点，白底上细笔画也能看清。
+    static let rainbow: [Color] = [
+        Color(red: 0.980, green: 0.302, blue: 0.420),  // #FA4D6B 红
+        Color(red: 1.000, green: 0.553, blue: 0.239),  // #FF8D3D 橙
+        Color(red: 0.933, green: 0.659, blue: 0.086),  // #EEA816 黄
+        Color(red: 0.251, green: 0.749, blue: 0.443),  // #40BF71 绿
+        Color(red: 0.227, green: 0.553, blue: 1.000),  // #3A8DFF 蓝
+        Color(red: 0.608, green: 0.361, blue: 0.902)   // #9B5CE6 紫
+    ]
+
     // MARK: 形状
 
     static let cardRadius: CGFloat = 16
