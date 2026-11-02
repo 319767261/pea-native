@@ -65,7 +65,7 @@ struct HomeView: View {
                     .foregroundStyle(.white.opacity(0.8))
             }
 
-            AmountText(money: today.netSale, size: 34, color: .white)
+            AmountText(money: today.netSale, size: 34, color: Color.white)
 
             HStack(spacing: 8) {
                 pill("\(today.orders) 单")

@@ -1,4 +1,5 @@
 import SwiftUI
+import PeaCore
 
 /// 视觉语言与网页版一一对应：同一套豌豆绿、同一套层级。
 /// iOS 27 的 Liquid Glass 由系统控件自动提供，这里只定义品牌色与圆角，
