@@ -1,20 +1,20 @@
 import SwiftUI
 import PeaCore
 
-/// 库存金额：按进价看占用资金，同时给出零售口径，方便判断压货。
+/// 库存金额：按进价看占用资金，同时给出零售利润与毛利率，方便判断压货。
 ///
 /// 这个页面要在「一眼看清」上做到位，所以做了三件事：
 /// 1. 汇总用与首页一致的主色卡片，三项指标分栏，不再挤成一行小字
 /// 2. 每行补上货号与占比，同名不同价的商品能分开看，压货轻重也有刻度
-/// 3. 可以按占用金额或库存件数排序，找压货和找缺货不用翻两遍
+/// 3. 可以按金额或件数排序，找压货和找缺货不用翻两遍
 struct StockValueSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var sort: SortMode = .value
 
     enum SortMode: String, CaseIterable, Identifiable {
-        case value = "占用金额"
-        case quantity = "库存件数"
+        case value = "金额排序"
+        case quantity = "件数排序"
         var id: String { rawValue }
     }
 
@@ -41,7 +41,7 @@ struct StockValueSheet: View {
             ScrollView {
                 VStack(spacing: 12) {
                     summaryCard
-                    sortBar
+                    if !rows.isEmpty { sortBar }
 
                     PeaCard(padding: 0) {
                         VStack(spacing: 0) {
@@ -92,9 +92,9 @@ struct StockValueSheet: View {
             HStack(spacing: 0) {
                 metric("件数", "\(store.ledger.totalStockQuantity)")
                 metricDivider
-                metric("零售口径", store.ledger.stockValueAtRetail.compactFormatted)
+                metric("零售利润", retailProfit.formatted)
                 metricDivider
-                metric("预计毛利", marginText)
+                metric("预计毛利", marginRateText)
             }
         }
         .padding(18)
@@ -138,20 +138,15 @@ struct StockValueSheet: View {
 
     // MARK: 排序
 
+    /// 排序切换拉满整行。原来左边还有一句「共 N 个商品」，
+    /// 与卡片右上角的「N 个有货商品」重复，去掉后按钮更大也更好点。
     private var sortBar: some View {
-        HStack(spacing: 8) {
-            Text("共 \(rows.count) 个商品")
-                .font(.system(size: 11))
-                .foregroundStyle(PeaTheme.muted)
-            Spacer()
-            Picker("排序", selection: $sort) {
-                ForEach(SortMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
+        Picker("排序", selection: $sort) {
+            ForEach(SortMode.allCases) { mode in
+                Text(mode.rawValue).tag(mode)
             }
-            .pickerStyle(.segmented)
-            .frame(width: 168)
         }
+        .pickerStyle(.segmented)
         .padding(.horizontal, 2)
     }
 
@@ -217,12 +212,17 @@ struct StockValueSheet: View {
         return String(format: "%.0f%%", NSDecimalNumber(decimal: share).doubleValue)
     }
 
-    /// 按零售价卖出后的毛利额与毛利率
-    private var marginText: String {
+    /// 全部按吊牌价卖出后的利润：零售总额 − 进货成本
+    private var retailProfit: Money {
+        store.ledger.stockValueAtRetail - store.ledger.stockValueAtCost
+    }
+
+    /// 毛利率。之前这里把 `Decimal` 的 `formatted` 方法当属性插值，
+    /// 屏幕上于是显示成 `(Function)`，改成先经 `Money` 再取金额。
+    private var marginRateText: String {
         let retail = store.ledger.stockValueAtRetail.amount
         guard retail > 0 else { return "—" }
-        let profit = retail - totalValue
-        let rate = profit / retail * 100
-        return "\(profit.formatted) · \(String(format: "%.0f%%", NSDecimalNumber(decimal: rate).doubleValue))"
+        let rate = retailProfit.amount / retail * 100
+        return String(format: "%.0f%%", NSDecimalNumber(decimal: rate).doubleValue)
     }
 }
