@@ -93,7 +93,7 @@ struct RootView: View {
     private func cloudOfferMessage(_ offer: CloudOffer) -> String {
         let remote = "云端 \(PeaDate.dayTimeLabel(offer.exportedAt))：\(offer.ledger.products.count) 个商品、\(offer.ledger.sales.count) 条流水"
         let local = "本机现在：\(store.ledger.products.count) 个商品、\(store.ledger.sales.count) 条流水"
-        return "\(remote)\n\(local)\n\n取回会覆盖本机数据，覆盖前先自动存一份本机快照，取错了能退回来。"
+        return "\(remote)\n\(local)\n\n取回会整体覆盖本机数据，且不能撤销。"
     }
 }
 

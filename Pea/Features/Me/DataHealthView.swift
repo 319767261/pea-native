@@ -15,8 +15,6 @@ struct DataHealthView: View {
     @State private var exportName = ""
     @State private var showExporter = false
     @State private var pendingBackup: PendingBackup?
-    @State private var pendingRestore: SnapshotMeta?
-    @State private var snapshots: [SnapshotMeta] = []
     @State private var inbox: [URL] = []
 
     var body: some View {
@@ -26,7 +24,6 @@ struct DataHealthView: View {
                 actionsCard
                 cloudCard
                 inboxCard
-                snapshotCard
                 tipsCard
             }
             .padding(.horizontal, 16)
@@ -36,10 +33,7 @@ struct DataHealthView: View {
         .background(PeaTheme.background)
         .navigationTitle("数据健康")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            reload()
-            reloadInbox()
-        }
+        .onAppear { reloadInbox() }
         .fileExporter(
             isPresented: $showExporter,
             document: exportDocument,
@@ -61,21 +55,6 @@ struct DataHealthView: View {
             }
         }
         .animation(.easeOut(duration: 0.18), value: pendingBackup?.id)
-        .confirmationDialog(
-            "恢复到这份快照？",
-            isPresented: Binding(
-                get: { pendingRestore != nil },
-                set: { if !$0 { pendingRestore = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("恢复", role: .destructive) {
-                if let meta = pendingRestore { restore(meta) }
-            }
-            Button("取消", role: .cancel) { pendingRestore = nil }
-        } message: {
-            Text("当前数据会先被存成一份新快照，恢复后仍可再退回来。")
-        }
     }
 
     // MARK: 卡片
@@ -239,54 +218,11 @@ struct DataHealthView: View {
         }
     }
 
-    private var snapshotCard: some View {
-        PeaCard(padding: 0) {
-            VStack(spacing: 0) {
-                HStack {
-                    Text("本机快照").font(.system(size: 14, weight: .semibold))
-                    Spacer()
-                    Text("保留最近 30 份").font(.system(size: 11)).foregroundStyle(PeaTheme.muted)
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 14)
-                .padding(.bottom, 8)
-
-                if snapshots.isEmpty {
-                    Text("还没有快照，做一次开单或导出就会生成")
-                        .font(.system(size: 12))
-                        .foregroundStyle(PeaTheme.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 14)
-                } else {
-                    ForEach(Array(snapshots.prefix(12).enumerated()), id: \.element.id) { index, meta in
-                        if index > 0 { Divider().padding(.leading, 14) }
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(PeaDate.dayTimeLabel(meta.createdAt))
-                                    .font(.system(size: 13, weight: .medium))
-                                Text("\(meta.kind.title) · \(max(1, meta.byteCount / 1024)) KB")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(PeaTheme.muted)
-                            }
-                            Spacer()
-                            Button("恢复") { pendingRestore = meta }
-                                .buttonStyle(PeaCompactGhostStyle())
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                    }
-                    .padding(.bottom, 6)
-                }
-            }
-        }
-    }
-
     private var tipsCard: some View {
         PeaCard {
             VStack(alignment: .leading, spacing: 6) {
                 Text("什么时候该导出？").font(.system(size: 13, weight: .semibold))
-                Text("换手机、重装 App、盘点前各导一次。本机快照和 App 在同一块存储里，卸载 App 会一起消失，只有导出的文件是独立副本。")
+                Text("换手机、重装 App、盘点前各导一次。导出的文件是独立副本，删掉 App 也不会跟着消失；连了 iCloud 的话，数据还会自动写进你选的那个文件夹。")
                     .font(.system(size: 11))
                     .foregroundStyle(PeaTheme.muted)
                     .lineSpacing(3)
@@ -295,10 +231,6 @@ struct DataHealthView: View {
     }
 
     // MARK: 动作
-
-    private func reload() {
-        snapshots = store.snapshots()
-    }
 
     private func reloadInbox() {
         inbox = store.inboxBackups()
@@ -365,7 +297,6 @@ struct DataHealthView: View {
             exportDocument = JSONFile(data: result.data)
             exportName = result.fileName.replacingOccurrences(of: ".json", with: "")
             showExporter = true
-            reload()
         } catch {
             store.show(error.localizedDescription, kind: .failure)
         }
@@ -374,13 +305,12 @@ struct DataHealthView: View {
         guard let pending = pendingBackup else { return }
         store.applyImport(pending.ledger)
         pendingBackup = nil
-        reload()
     }
 
     private func importMessage(for pending: PendingBackup) -> String {
         let incoming = "这份备份：\(pending.ledger.products.count) 个商品、\(pending.ledger.sales.count) 条流水、\(pending.ledger.returns.count) 条退货。"
         let current = "当前本机：\(store.ledger.products.count) 个商品、\(store.ledger.sales.count) 条流水。"
-        return "\(pending.fileName)\n\(incoming)\n\n导入会整体替换\(current)导入前的数据会自动存一份快照，随时可以退回来。"
+        return "\(pending.fileName)\n\(incoming)\n\n\(current)\n导入会整体替换本机数据，且不能撤销，建议先导出一份当前数据留底。"
     }
 
     private func importFailureText(_ error: Error) -> String {
@@ -403,15 +333,6 @@ struct DataHealthView: View {
         return nsError.localizedDescription
     }
 
-    private func restore(_ meta: SnapshotMeta) {
-        do {
-            try store.restore(snapshot: meta.id)
-            reload()
-        } catch {
-            store.show(error.localizedDescription, kind: .failure)
-        }
-        pendingRestore = nil
-    }
 }
 
 /// 导出用的文件包装
