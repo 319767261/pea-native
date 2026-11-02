@@ -8,16 +8,17 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "运行环境（macos-26 稳定，xcode-27 带 iOS 27 SDK）"
+        description: "运行环境（macos-15 最容易排到，xcode-27 带 iOS 27 SDK）"
         type: choice
-        default: "macos-26"
+        default: "macos-15"
         options:
+          - macos-15
           - macos-26
           - xcode-27
 
 jobs:
   build:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 40
 
     steps:
