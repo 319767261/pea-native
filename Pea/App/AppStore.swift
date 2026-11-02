@@ -20,6 +20,9 @@ struct TabJump: Equatable {
         case productsLowStock   // 商品页，库存少的排前面
         case reportSales        // 报表 → 流水 → 销售，全部区间
         case reportExpenses     // 报表 → 流水 → 费用，全部区间
+        /// 首页「退货 N 件」点进来：报表 → 流水 → 退货，区间固定今天，
+        /// 这样列表条数和刚点的那个数字是同一个口径
+        case reportTodayReturns
     }
 
     var target: Target
@@ -29,7 +32,7 @@ struct TabJump: Equatable {
     var tab: AppTab {
         switch target {
         case .productsAll, .productsLowStock: return .products
-        case .reportSales, .reportExpenses: return .reports
+        case .reportSales, .reportExpenses, .reportTodayReturns: return .reports
         }
     }
 }

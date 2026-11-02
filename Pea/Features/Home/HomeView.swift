@@ -65,7 +65,7 @@ struct HomeView: View {
             HStack(spacing: 8) {
                 pill("\(today.orders) 单")
                 pill("\(today.soldQuantity) 件")
-                pill("退货 \(today.returnedQuantity) 件")
+                returnsPill
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("今日净利").font(.system(size: 11)).foregroundStyle(.white.opacity(0.8))
@@ -101,6 +101,33 @@ struct HomeView: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .background(.white.opacity(0.22), in: Capsule())
+    }
+
+    /// 「退货 N 件」本身就是入口：点一下去报表的退货流水，看今天具体退了哪几单，
+    /// 再点某一条就能改件数或撤销退货——不用先切到报表再翻区间。
+    /// 胶囊尾巴带个小箭头，「能点」这件事才看得出来。
+    private var returnsPill: some View {
+        Button {
+            let jump = TabJump(target: .reportTodayReturns)
+            store.jump = jump
+            store.selectedTab = jump.tab
+        } label: {
+            HStack(spacing: 3) {
+                Text("退货 \(today.returnedQuantity) 件")
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(.white.opacity(0.22), in: Capsule())
+            // 胶囊只有 22pt 高，外面再留一圈空白当热区，手指更好按
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PillTapStyle())
     }
 
     // MARK: 快捷入口
@@ -284,5 +311,15 @@ struct HomeView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
         .contentShape(Rectangle())
+    }
+}
+
+/// 今日卡片上胶囊按钮的按压反馈：轻微缩小 + 变淡，松手回弹。
+private struct PillTapStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

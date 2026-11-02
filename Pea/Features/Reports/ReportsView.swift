@@ -13,6 +13,8 @@ struct ReportsView: View {
     @State private var expandedDays: Set<Date> = []
     /// 点开流水里的某一条成交去编辑（改件数、改价、退货）
     @State private var editingSale: Sale?
+    /// 从「退货」流水点进来时，记住那笔退货的时间，编辑页里标一行，别让人以为看错了单
+    @State private var editingReturnTime: Date?
 
     enum ReportMode: String, CaseIterable, Identifiable {
         case daily = "日结"
@@ -65,7 +67,7 @@ struct ReportsView: View {
             .background(PeaTheme.background)
             .navigationTitle("报表")
             .sheet(item: $editingSale) { sale in
-                SaleEditSheet(saleID: sale.id)
+                SaleEditSheet(saleID: sale.id, returnTime: editingReturnTime)
             }
             .sheet(isPresented: $calendarPresented) {
                 ReportCalendarSheet(
@@ -95,6 +97,14 @@ struct ReportsView: View {
             mode = .flow
             flow = .expense
             showAllTime()
+            store.jump = nil
+        case .reportTodayReturns:
+            // 首页那个「退货 N 件」说的是今天，所以区间也钉在今天，
+            // 列表条数和点数得上；不跟着上一屏留下的区间走。
+            mode = .flow
+            flow = .returning
+            customRange = nil
+            preset = .today
             store.jump = nil
         case .productsAll, .productsLowStock:
             break   // 商品页自己消费
@@ -430,7 +440,7 @@ struct ReportsView: View {
                 VStack(spacing: 0) {
                     let rows = flowRows
                     if rows.isEmpty {
-                        Text("这类流水在所选区间内为空")
+                        Text("\(preset == .today ? "今天" : "所选区间内")没有\(flow.rawValue)流水")
                             .font(.system(size: 13))
                             .foregroundStyle(PeaTheme.muted)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -440,6 +450,7 @@ struct ReportsView: View {
                             if index > 0 { Divider().padding(.leading, 14) }
                             if let sale = row.sale {
                                 Button {
+                                    editingReturnTime = row.returnTime
                                     editingSale = sale
                                 } label: {
                                     flowRow(row)
@@ -498,10 +509,12 @@ struct ReportsView: View {
         var subtitle: String
         var amount: String
         var tint: Color
-        /// 只有销售流水能点开编辑，其余三类留空
+        /// 只有销售和退货能点开编辑，进货、费用留空
         var sale: Sale? = nil
         /// 这条成交已经退了几件
         var returned: Int = 0
+        /// 退货行才有：那笔退货的发生时间
+        var returnTime: Date? = nil
     }
 
     private var flowRows: [FlowRow] {
@@ -529,7 +542,11 @@ struct ReportsView: View {
                         title: record.name,
                         subtitle: "\(PeaDate.compactDayTimeLabel(record.time)) · \(record.code) · 退 \(record.quantity) 件",
                         amount: "−\(record.total.formatted)",
-                        tint: PeaTheme.warning
+                        tint: PeaTheme.warning,
+                        sale: record.saleID.flatMap { id in
+                            store.ledger.sales.first { $0.id == id }
+                        },
+                        returnTime: record.time
                     )
                 }
         case .purchase:

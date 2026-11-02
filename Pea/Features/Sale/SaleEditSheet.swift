@@ -8,6 +8,9 @@ import PeaCore
 /// 账面上"卖过 2 件、退过 1 件"看得清清楚楚。
 struct SaleEditSheet: View {
     let saleID: UUID
+    /// 从「退货」流水点进来时，带上那笔退货的发生时间，在头部标一行：
+    /// 退货时间往往和成交时间不是同一天，不标出来容易以为点错了单。
+    var returnTime: Date? = nil
 
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -129,6 +132,11 @@ struct SaleEditSheet: View {
                 Text("成交于 \(PeaDate.friendlyDayTimeLabel(sale.time))")
                     .font(.system(size: 11))
                     .foregroundStyle(PeaTheme.muted)
+                if let returnTime {
+                    Text("这笔退货记在 \(PeaDate.friendlyDayTimeLabel(returnTime))")
+                        .font(.system(size: 11))
+                        .foregroundStyle(PeaTheme.warning)
+                }
             }
         }
     }
@@ -303,7 +311,9 @@ struct SaleEditSheet: View {
     }
 
     private var hint: some View {
-        Text("改少件数会按差额自动记一笔退货，库存同步退回；改多件数相当于补录，会扣掉相应库存。")
+        Text(returnTime == nil
+             ? "改少件数会按差额自动记一笔退货，库存同步退回；改多件数相当于补录，会扣掉相应库存。"
+             : "从退货流水进来的：把件数改回原成交件数就是撤销这笔退货，再往下减就是又退了一件。")
             .font(.system(size: 11))
             .foregroundStyle(PeaTheme.muted)
             .lineSpacing(3)
