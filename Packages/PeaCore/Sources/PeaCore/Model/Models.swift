@@ -102,6 +102,12 @@ public struct Sale: Identifiable, Codable, Hashable, Sendable {
 public struct SaleReturn: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
     public var time: Date
+    /// 这笔退货对应的成交流水。
+    ///
+    /// 从「成交记录」里点开某一条流水退货时会写上它，这样同一件商品卖过好几次
+    /// 也能分清退的是哪一单；从「销售退货」页按商品汇总退货时为 nil。
+    /// 旧备份里没有这个字段，解码出来就是 nil，不影响历史数据。
+    public var saleID: UUID?
     public var productID: UUID?
     public var code: String
     public var name: String
@@ -116,6 +122,7 @@ public struct SaleReturn: Identifiable, Codable, Hashable, Sendable {
     public init(
         id: UUID = UUID(),
         time: Date = .now,
+        saleID: UUID? = nil,
         productID: UUID?,
         code: String,
         name: String,
@@ -127,6 +134,7 @@ public struct SaleReturn: Identifiable, Codable, Hashable, Sendable {
     ) {
         self.id = id
         self.time = time
+        self.saleID = saleID
         self.productID = productID
         self.code = code
         self.name = name

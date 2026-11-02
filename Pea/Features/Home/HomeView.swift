@@ -4,6 +4,8 @@ import PeaCore
 struct HomeView: View {
     @Environment(AppStore.self) private var store
     @State private var activeSheet: HomeSheet?
+    /// 点开某条成交去改件数/单价（顾客过几天来退货就走这里）
+    @State private var editingSale: Sale?
 
     private enum HomeSheet: String, Identifiable {
         case sale, purchase, returning, expense, stocktake, stockValue
@@ -28,6 +30,9 @@ struct HomeView: View {
             .background(PeaTheme.background)
             .navigationTitle("豌豆")
             .navigationBarTitleDisplayMode(.large)
+            .sheet(item: $editingSale) { sale in
+                SaleEditSheet(saleID: sale.id)
+            }
             .sheet(item: $activeSheet) { sheet in
                 switch sheet {
                 case .sale: SaleSheet()
@@ -215,7 +220,12 @@ struct HomeView: View {
                 } else {
                     ForEach(Array(sales.enumerated()), id: \.element.id) { index, sale in
                         if index > 0 { Divider().padding(.leading, 16) }
-                        saleRow(sale)
+                        Button {
+                            editingSale = sale
+                        } label: {
+                            saleRow(sale)
+                        }
+                        .buttonStyle(.plain)
                     }
                     .padding(.bottom, 6)
                 }
@@ -224,12 +234,23 @@ struct HomeView: View {
     }
 
     private func saleRow(_ sale: Sale) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        let returned = store.ledger.returnedQuantity(saleID: sale.id)
+        return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(sale.name)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(PeaTheme.ink)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(sale.name)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(PeaTheme.ink)
+                        .lineLimit(1)
+                    if returned > 0 {
+                        Text("已退 \(returned)")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(PeaTheme.warning)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(PeaTheme.warningSoft, in: Capsule())
+                    }
+                }
                 HStack(spacing: 6) {
                     Text(PeaDate.timeLabel(sale.time))
                     Text("·")
@@ -253,8 +274,13 @@ struct HomeView: View {
                     .foregroundStyle(PeaTheme.muted)
                     .monospacedDigit()
             }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(PeaTheme.muted.opacity(0.55))
+                .padding(.top, 3)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
+        .contentShape(Rectangle())
     }
 }

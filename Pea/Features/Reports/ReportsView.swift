@@ -11,6 +11,8 @@ struct ReportsView: View {
     @State private var flow: FlowKind = .sale
     @State private var calendarPresented = false
     @State private var expandedDays: Set<Date> = []
+    /// 点开流水里的某一条成交去编辑（改件数、改价、退货）
+    @State private var editingSale: Sale?
 
     enum ReportMode: String, CaseIterable, Identifiable {
         case daily = "日结"
@@ -62,6 +64,9 @@ struct ReportsView: View {
             }
             .background(PeaTheme.background)
             .navigationTitle("报表")
+            .sheet(item: $editingSale) { sale in
+                SaleEditSheet(saleID: sale.id)
+            }
             .sheet(isPresented: $calendarPresented) {
                 ReportCalendarSheet(
                     initialFrom: interval.start,
@@ -316,16 +321,35 @@ struct ReportsView: View {
         return VStack(alignment: .leading, spacing: 10) {
             divider
             if !sales.isEmpty {
-                detailSection("销售", rows: sales.map { ($0.name, "×\($0.quantity)", $0.total.formatted, PeaTheme.ink) })
+                detailSection("销售", rows: sales.map { sale in
+                    DetailRow(
+                        title: sale.name,
+                        detail: "×\(sale.quantity)",
+                        amount: sale.total.formatted,
+                        tint: PeaTheme.ink,
+                        sale: sale
+                    )
+                })
             }
             if !returns.isEmpty {
-                detailSection("退货", rows: returns.map { ($0.name, "×\($0.quantity)", "−\($0.total.formatted)", PeaTheme.warning) })
+                detailSection("退货", rows: returns.map { record in
+                    DetailRow(title: record.name, detail: "×\(record.quantity)", amount: "−\(record.total.formatted)", tint: PeaTheme.warning)
+                })
             }
             if !purchases.isEmpty {
-                detailSection("进货", rows: purchases.map { ($0.name, "×\($0.quantity)", "−\($0.total.formatted)", PeaTheme.success) })
+                detailSection("进货", rows: purchases.map { record in
+                    DetailRow(title: record.name, detail: "×\(record.quantity)", amount: "−\(record.total.formatted)", tint: PeaTheme.success)
+                })
             }
             if !expenses.isEmpty {
-                detailSection("费用", rows: expenses.map { ($0.note.isEmpty ? $0.category : $0.category + " · " + $0.note, "", "−\($0.amount.formatted)", PeaTheme.warning) })
+                detailSection("费用", rows: expenses.map { expense in
+                    DetailRow(
+                        title: expense.note.isEmpty ? expense.category : "\(expense.category) · \(expense.note)",
+                        detail: "",
+                        amount: "−\(expense.amount.formatted)",
+                        tint: PeaTheme.warning
+                    )
+                })
             }
             if sales.isEmpty && returns.isEmpty && purchases.isEmpty && expenses.isEmpty {
                 Text("这天没有记账")
@@ -339,30 +363,58 @@ struct ReportsView: View {
         Divider().background(PeaTheme.line)
     }
 
-    private func detailSection(_ title: String, rows: [(String, String, String, Color)]) -> some View {
+    private struct DetailRow {
+        var title: String
+        var detail: String
+        var amount: String
+        var tint: Color
+        /// 销售那几行可以点开编辑
+        var sale: Sale? = nil
+    }
+
+    private func detailSection(_ title: String, rows: [DetailRow]) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(PeaTheme.muted)
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 6) {
-                    Text(row.0)
-                        .font(.system(size: 12))
-                        .foregroundStyle(PeaTheme.ink)
-                        .lineLimit(1)
-                    if !row.1.isEmpty {
-                        Text(row.1)
-                            .font(.system(size: 11))
-                            .foregroundStyle(PeaTheme.muted)
+                if let sale = row.sale {
+                    Button {
+                        editingSale = sale
+                    } label: {
+                        detailRow(row)
                     }
-                    Spacer(minLength: 6)
-                    Text(row.2)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(row.3)
-                        .monospacedDigit()
+                    .buttonStyle(.plain)
+                } else {
+                    detailRow(row)
                 }
             }
         }
+    }
+
+    private func detailRow(_ row: DetailRow) -> some View {
+        HStack(spacing: 6) {
+            Text(row.title)
+                .font(.system(size: 12))
+                .foregroundStyle(PeaTheme.ink)
+                .lineLimit(1)
+            if !row.detail.isEmpty {
+                Text(row.detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(PeaTheme.muted)
+            }
+            Spacer(minLength: 6)
+            Text(row.amount)
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(row.tint)
+                .monospacedDigit()
+            if row.sale != nil {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(PeaTheme.muted.opacity(0.55))
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     // MARK: 流水
@@ -386,24 +438,16 @@ struct ReportsView: View {
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                             if index > 0 { Divider().padding(.leading, 14) }
-                            HStack(alignment: .top) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(row.title)
-                                        .font(.system(size: 14, weight: .medium))
-                                        .lineLimit(1)
-                                    Text(row.subtitle)
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(PeaTheme.muted)
-                                        .lineLimit(1)
+                            if let sale = row.sale {
+                                Button {
+                                    editingSale = sale
+                                } label: {
+                                    flowRow(row)
                                 }
-                                Spacer(minLength: 8)
-                                Text(row.amount)
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(row.tint)
-                                    .monospacedDigit()
+                                .buttonStyle(.plain)
+                            } else {
+                                flowRow(row)
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
                         }
                     }
                 }
@@ -411,11 +455,53 @@ struct ReportsView: View {
         }
     }
 
+    private func flowRow(_ row: FlowRow) -> some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(row.title)
+                        .font(.system(size: 14, weight: .medium))
+                        .lineLimit(1)
+                    if row.returned > 0 {
+                        Text("已退 \(row.returned)")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(PeaTheme.warning)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(PeaTheme.warningSoft, in: Capsule())
+                    }
+                }
+                Text(row.subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(PeaTheme.muted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text(row.amount)
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundStyle(row.tint)
+                .monospacedDigit()
+            if row.sale != nil {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(PeaTheme.muted.opacity(0.55))
+                    .padding(.top, 3)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
+    }
+
     private struct FlowRow {
         var title: String
         var subtitle: String
         var amount: String
         var tint: Color
+        /// 只有销售流水能点开编辑，其余三类留空
+        var sale: Sale? = nil
+        /// 这条成交已经退了几件
+        var returned: Int = 0
     }
 
     private var flowRows: [FlowRow] {
@@ -429,7 +515,9 @@ struct ReportsView: View {
                         title: sale.name,
                         subtitle: "\(PeaDate.compactDayTimeLabel(sale.time)) · \(sale.code) · \(sale.price.formatted)×\(sale.quantity)",
                         amount: sale.total.formatted,
-                        tint: PeaTheme.ink
+                        tint: PeaTheme.ink,
+                        sale: sale,
+                        returned: store.ledger.returnedQuantity(saleID: sale.id)
                     )
                 }
         case .returning:

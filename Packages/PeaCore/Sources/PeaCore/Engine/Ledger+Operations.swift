@@ -4,6 +4,7 @@ import Foundation
 
 public enum LedgerError: Error, LocalizedError, Equatable, Sendable {
     case productNotFound
+    case saleNotFound
     case duplicateCode(String)
     case invalidQuantity
     case invalidPrice
@@ -15,6 +16,8 @@ public enum LedgerError: Error, LocalizedError, Equatable, Sendable {
         switch self {
         case .productNotFound:
             return "商品不存在，可能已被删除"
+        case .saleNotFound:
+            return "这条流水已经不存在了"
         case .duplicateCode(let code):
             return "货号 \(code) 已存在"
         case .invalidQuantity:
@@ -207,6 +210,8 @@ extension Ledger {
         key: ReturnableKey,
         quantity: Int,
         price: Money,
+        cost: Money? = nil,
+        saleID: UUID? = nil,
         at time: Date = .now
     ) throws -> SaleReturn {
         guard quantity >= 1 else { throw LedgerError.invalidQuantity }
@@ -225,6 +230,7 @@ extension Ledger {
 
         let record = SaleReturn(
             time: time,
+            saleID: saleID,
             productID: item.productID,
             code: item.code,
             name: item.name,
@@ -232,10 +238,108 @@ extension Ledger {
             price: price,
             quantity: quantity,
             total: total,
-            cost: item.lastCost
+            // 按单退货时用那一单的成本快照，汇总退货时沿用最近一次成交的成本
+            cost: cost ?? item.lastCost
         )
         returns.append(record)
         return record
+    }
+
+    // MARK: 编辑成交
+
+    /// 一条销售流水被编辑后的结果。
+    public struct SaleEditOutcome: Sendable {
+        /// 编辑后的流水（件数是原始成交件数，不减去退货）
+        public var sale: Sale
+        /// 件数改少时自动生成的那笔退货
+        public var returnRecord: SaleReturn?
+        /// 这次编辑净退掉了几件
+        public var returnedQuantity: Int
+        /// 编辑时这条流水原本已退过几件
+        public var alreadyReturned: Int
+    }
+
+    /// 这条流水已经退掉几件（只看绑定到它身上的退货记录）。
+    public func returnedQuantity(saleID: UUID) -> Int {
+        returns.reduce(0) { $0 + ($1.saleID == saleID ? $1.quantity : 0) }
+    }
+
+    /// 这条流水当前净成交件数 = 成交件数 − 已退件数。
+    public func netQuantity(of sale: Sale) -> Int {
+        max(0, sale.quantity - returnedQuantity(saleID: sale.id))
+    }
+
+    /// 编辑一条成交：改件数、改单价。
+    ///
+    /// `quantity` 传的是**净成交件数**：
+    /// - 改少 —— 差额按退货处理，生成一笔绑定到这条流水的退货记录，库存同步退回。
+    ///   这样原始成交记录保持不动，「退货」页和报表里也能看到这笔退货，
+    ///   净销售额、毛利、库存三者一起对上。
+    /// - 改多 —— 相当于补录，直接加在流水上并扣掉相应用库存。
+    public mutating func editSale(
+        id: UUID,
+        quantity: Int,
+        price: Money
+    ) throws -> SaleEditOutcome {
+        guard let index = sales.firstIndex(where: { $0.id == id }) else {
+            throw LedgerError.saleNotFound
+        }
+        guard quantity >= 0 else { throw LedgerError.invalidQuantity }
+        guard price > .zero else { throw LedgerError.invalidPrice }
+
+        var sale = sales[index]
+        let oldPrice = sale.price
+        let alreadyReturned = returnedQuantity(saleID: id)
+        let net = max(0, sale.quantity - alreadyReturned)
+        var returnRecord: SaleReturn?
+        var returnedNow = 0
+
+        if quantity < net {
+            // 退掉差额：走退货记录，钱按这次填的单价退
+            let back = net - quantity
+            let key: ReturnableKey = sale.productID.map { .product($0) } ?? .code(sale.code)
+            returnRecord = try recordReturn(
+                key: key,
+                quantity: back,
+                price: price,
+                cost: sale.cost,
+                saleID: sale.id
+            )
+            returnedNow = back
+        } else if quantity > net {
+            // 补录：多卖的件数从库存里扣
+            let extra = quantity - net
+            guard let productID = sale.productID,
+                  let productIndex = products.firstIndex(where: { $0.id == productID })
+            else { throw LedgerError.productNotFound }
+            guard extra <= products[productIndex].stock else {
+                throw LedgerError.insufficientStock(available: products[productIndex].stock)
+            }
+            products[productIndex].stock -= extra
+            sale.quantity += extra
+        }
+
+        // 改单价时，这条流水之前退过的款也跟着改成新单价，
+        // 否则「卖了 3 件、退过 1 件、把单价从 99 改成 89」会算出 3×89 − 1×99 的怪数
+        if price != oldPrice {
+            for i in returns.indices where returns[i].saleID == id {
+                returns[i].price = price
+                returns[i].total = price * returns[i].quantity
+            }
+        }
+
+        sale.price = price
+        sale.total = price * sale.quantity
+        sale.discount = max(.zero, sale.originalPrice * sale.quantity - sale.total)
+        sale.profit = sale.total - sale.cost * sale.quantity
+        sales[index] = sale
+
+        return SaleEditOutcome(
+            sale: sale,
+            returnRecord: returnRecord,
+            returnedQuantity: returnedNow,
+            alreadyReturned: alreadyReturned
+        )
     }
 
     // MARK: 进货
