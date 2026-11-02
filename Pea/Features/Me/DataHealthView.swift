@@ -2,16 +2,22 @@ import SwiftUI
 import UniformTypeIdentifiers
 import PeaCore
 
+/// 待确认的导入：文件已解析成功，等用户点「导入并覆盖」。
+private struct PendingBackup: Identifiable {
+    let id = UUID()
+    var fileName: String
+    var ledger: Ledger
+}
+
 struct DataHealthView: View {
     @Environment(AppStore.self) private var store
     @State private var exportDocument: JSONFile?
     @State private var exportName = ""
     @State private var showExporter = false
-    @State private var showImporter = false
+    @State private var showPicker = false
+    @State private var pendingBackup: PendingBackup?
     @State private var pendingRestore: SnapshotMeta?
     @State private var snapshots: [SnapshotMeta] = []
-    @State private var showImportConfirm = false
-    @State private var pendingImportURL: URL?
 
     var body: some View {
         ScrollView {
@@ -35,27 +41,33 @@ struct DataHealthView: View {
             contentType: .json,
             defaultFilename: exportName
         ) { _ in }
-        .fileImporter(
-            isPresented: $showImporter,
-            allowedContentTypes: [.json]
-        ) { result in
-            if case .success(let url) = result {
-                pendingImportURL = url
-                showImportConfirm = true
+        // 文件选择器用 UIKit 封装：SwiftUI 的 .fileImporter 在 NavigationStack
+        // 子页面里经常不回调，表现就是「点文件没反应」。
+        .sheet(isPresented: $showPicker) {
+            BackupDocumentPicker(
+                onPick: { url in
+                    showPicker = false
+                    load(url)
+                },
+                onCancel: { showPicker = false }
+            )
+            .ignoresSafeArea()
+        }
+        .overlay {
+            if let pending = pendingBackup {
+                PeaConfirmDialog(
+                    icon: "square.and.arrow.down.on.square",
+                    tint: PeaTheme.warning,
+                    title: "导入并覆盖当前数据？",
+                    message: importMessage(for: pending),
+                    confirmTitle: "导入并覆盖",
+                    confirmTint: PeaTheme.danger,
+                    onConfirm: { applyPendingImport() },
+                    onCancel: { pendingBackup = nil }
+                )
             }
         }
-        .confirmationDialog(
-            "导入会覆盖当前数据吗？",
-            isPresented: $showImportConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("导入并覆盖", role: .destructive) {
-                if let url = pendingImportURL { performImport(url) }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("导入前会自动把当前数据存一份快照，导错了可以在下面列表里退回来。")
-        }
+        .animation(.easeOut(duration: 0.18), value: pendingBackup?.id)
         .confirmationDialog(
             "恢复到这份快照？",
             isPresented: Binding(
@@ -105,7 +117,7 @@ struct DataHealthView: View {
                 .buttonStyle(PeaPrimaryButtonStyle())
 
                 Button {
-                    showImporter = true
+                    showPicker = true
                 } label: {
                     Label("导入备份", systemImage: "square.and.arrow.down")
                 }
@@ -192,14 +204,51 @@ struct DataHealthView: View {
         }
     }
 
-    private func performImport(_ url: URL) {
+    /// 读文件并解析。解析成功才弹确认框，解析失败直接说明原因，
+    /// 不会出现「点了文件却什么都没发生」。
+    private func load(_ url: URL) {
         do {
-            try store.importBackup(from: url)
-            reload()
+            let ledger = try store.prepareImport(from: url)
+            pendingBackup = PendingBackup(fileName: url.lastPathComponent, ledger: ledger)
+            // 系统复制到临时目录的副本，读完就删，不占空间
+            try? FileManager.default.removeItem(at: url)
         } catch {
-            store.show(error.localizedDescription, kind: .failure)
+            store.show("导入失败：\(importFailureText(error))", kind: .failure)
         }
-        pendingImportURL = nil
+    }
+
+    private func applyPendingImport() {
+        guard let pending = pendingBackup else { return }
+        store.applyImport(pending.ledger)
+        pendingBackup = nil
+        reload()
+    }
+
+    private func importMessage(for pending: PendingBackup) -> String {
+        let incoming = "这份备份：\(pending.ledger.products.count) 个商品、\(pending.ledger.sales.count) 条流水、\(pending.ledger.returns.count) 条退货。"
+        let current = "当前本机：\(store.ledger.products.count) 个商品、\(store.ledger.sales.count) 条流水。"
+        return "\(pending.fileName)\n\(incoming)\n\n导入会整体替换\(current)导入前的数据会自动存一份快照，随时可以退回来。"
+    }
+
+    private func importFailureText(_ error: Error) -> String {
+        if let backupError = error as? BackupError {
+            return backupError.errorDescription ?? "文件无法识别"
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain,
+           let code = CocoaError.Code(rawValue: nsError.code) {
+            switch code {
+            case .fileReadNoPermission:
+                return "没有权限读取这个文件，请先把它存到「文件」App 再试"
+            case .fileReadNoSuchFile:
+                return "文件读不到，可能已被移动或删除"
+            case .fileReadCorruptFile, .fileReadInapplicableStringEncoding:
+                return "文件内容不是豌豆的备份"
+            default:
+                return nsError.localizedDescription
+            }
+        }
+        return nsError.localizedDescription
     }
 
     private func restore(_ meta: SnapshotMeta) {

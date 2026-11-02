@@ -129,14 +129,19 @@ final class AppStore {
         return (data, BackupCodec.suggestedFileName())
     }
 
-    func importBackup(from url: URL) throws {
+    /// 只解析不落盘：先把文件内容读出来给界面看（有几件商品、几条流水），
+    /// 用户确认后再调用 `applyImport` 覆盖，避免误点就把数据换掉。
+    func prepareImport(from url: URL) throws -> Ledger {
         let needsAccess = url.startAccessingSecurityScopedResource()
         defer { if needsAccess { url.stopAccessingSecurityScopedResource() } }
 
         let data = try Data(contentsOf: url)
-        let incoming = try BackupCodec.decode(data)
+        return try BackupCodec.decode(data)
+    }
 
-        // 导入前给现有数据留底
+    /// 用解析好的账本整体覆盖当前数据。覆盖前先留一份手动快照，
+    /// 导错了可以在「本机快照」里一键退回来。
+    func applyImport(_ incoming: Ledger) {
         persist(kind: .manual)
         ledger = incoming
         persist(kind: .migration)
