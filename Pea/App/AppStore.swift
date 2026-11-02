@@ -141,13 +141,6 @@ final class AppStore {
         show("已导入 \(incoming.products.count) 个商品、\(incoming.sales.count) 条流水", kind: .success)
     }
 
-    /// 从文件选择器读到的备份，整体覆盖本机。
-    func applyImport(_ incoming: Ledger) {
-        ledger = incoming
-        persist()
-        show("已导入 \(incoming.products.count) 个商品、\(incoming.sales.count) 条流水", kind: .success)
-    }
-
     var storageDescription: String {
         let size = (try? fileManager.attributesOfItem(atPath: ledgerURL.path)[.size] as? Int) ?? 0
         return "本机 JSON 文件 · 约 \(max(1, (size ?? 0) / 1024)) KB"
