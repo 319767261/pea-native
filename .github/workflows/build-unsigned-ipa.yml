@@ -64,9 +64,11 @@ jobs:
           DEPLOY=18.0
           if [ "$MAJOR" -ge 27 ]; then DEPLOY=27.0; fi
           echo "SDK $SDK → 部署目标 $DEPLOY"
+          # 先打印工程里可用的 scheme，scheme 名与 target 不一致时能从日志看出来
+          xcodebuild -list -project Pea.xcodeproj || true
           xcodebuild \
             -project Pea.xcodeproj \
-            -target Pea \
+            -scheme Pea \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
