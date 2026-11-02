@@ -24,6 +24,7 @@ struct DataHealthView: View {
             VStack(spacing: 12) {
                 storageCard
                 actionsCard
+                cloudCard
                 inboxCard
                 snapshotCard
                 tipsCard
@@ -121,6 +122,67 @@ struct DataHealthView: View {
                     .multilineTextAlignment(.center)
             }
         }
+    }
+
+    /// iCloud 云盘中转。不是 CloudKit 实时同步——那个要 iCloud 权限声明，
+    /// 免费 Apple ID 重签的包拿不到；这里用用户授权的文件夹书签，纯文件读写。
+    private var cloudCard: some View {
+        PeaCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("iCloud 同步", systemImage: "icloud")
+                        .font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    StatPill(
+                        text: store.cloud.isLinked ? "已连接" : "未连接",
+                        tint: store.cloud.isLinked ? PeaTheme.success : PeaTheme.muted
+                    )
+                }
+
+                if store.cloud.isLinked {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(store.cloud.folderName ?? "iCloud 云盘")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(PeaTheme.ink)
+                        Text(cloudStatusText)
+                            .font(.system(size: 11))
+                            .foregroundStyle(PeaTheme.muted)
+                    }
+
+                    HStack(spacing: 8) {
+                        Button("立即同步") { syncCloudNow() }
+                            .buttonStyle(PeaSecondaryButtonStyle())
+                        Button("断开") { store.cloud.unlink() }
+                            .buttonStyle(PeaSecondaryButtonStyle())
+                    }
+                } else {
+                    Text("在 iCloud 云盘里选一个文件夹，之后每次改动都会自动写进去；换机或重装 App 后用同一个文件夹就能把数据取回来。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(PeaTheme.muted)
+                        .lineSpacing(3)
+
+                    Button {
+                        pickCloudFolder()
+                    } label: {
+                        Label("选择文件夹", systemImage: "folder.badge.plus")
+                    }
+                    .buttonStyle(PeaSecondaryButtonStyle())
+                }
+
+                if let failure = store.cloud.failure {
+                    Text(failure)
+                        .font(.system(size: 11))
+                        .foregroundStyle(PeaTheme.danger)
+                }
+            }
+        }
+    }
+
+    private var cloudStatusText: String {
+        guard let date = store.cloud.lastSyncAt else {
+            return "还没有写入过，改一次数据就会自动同步"
+        }
+        return "上次同步 \(PeaDate.dayTimeLabel(date))"
     }
 
     /// 文件选择器直接把备份放进「文件 → 我的 iPhone → 豌豆」时的备用入口。
@@ -252,6 +314,34 @@ struct DataHealthView: View {
             onPick: { url in load(url, temporary: true) },
             onCancel: {}
         )
+    }
+
+    /// 选文件夹并立刻写一次，让用户当场看到「已连接」而不是空等。
+    private func pickCloudFolder() {
+        FolderPicker.present(
+            onPick: { url in
+                do {
+                    try store.cloud.link(url)
+                    store.cloud.syncNow(store.ledger)
+                    if let failure = store.cloud.failure {
+                        store.show(failure, kind: .failure)
+                    } else {
+                        store.show("已连接，当前数据已写入云盘", kind: .success)
+                    }
+                } catch {
+                    store.show("这个文件夹用不了：\(error.localizedDescription)", kind: .failure)
+                }
+            },
+            onCancel: {}
+        )
+    }
+
+    private func syncCloudNow() {
+        if store.cloud.syncNow(store.ledger) {
+            store.show("已同步到云盘", kind: .success)
+        } else {
+            store.show(store.cloud.failure ?? "同步失败", kind: .failure)
+        }
     }
 
     /// 读文件并解析。解析成功才弹确认框，解析失败直接说明原因，

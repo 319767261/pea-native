@@ -22,6 +22,7 @@ struct PeaApp: App {
 
 struct RootView: View {
     @Environment(AppStore.self) private var store
+    @State private var cloudOffer: CloudOffer?
 
     var body: some View {
         @Bindable var store = store
@@ -60,7 +61,47 @@ struct RootView: View {
                     .padding(.bottom, 8)
             }
         }
+        .task { offerCloudRestoreIfNeeded() }
+        .overlay {
+            if let offer = cloudOffer {
+                PeaConfirmDialog(
+                    icon: "icloud.and.arrow.down",
+                    tint: PeaTheme.primaryDark,
+                    title: "云端有较新的数据",
+                    message: cloudOfferMessage(offer),
+                    confirmTitle: "取回云端",
+                    confirmTint: PeaTheme.danger,
+                    onConfirm: {
+                        store.applyCloudRestore(offer.ledger)
+                        cloudOffer = nil
+                    },
+                    onCancel: { cloudOffer = nil }
+                )
+            }
+        }
     }
+
+    /// 启动时看云端有没有比本机新的数据。换机、重装后靠这一步把数据拿回来。
+    private func offerCloudRestoreIfNeeded() {
+        guard store.cloud.isLinked,
+              let candidate = store.cloud.newerRemote(),
+              !(candidate.ledger.products.isEmpty && candidate.ledger.sales.isEmpty)
+        else { return }
+        cloudOffer = CloudOffer(ledger: candidate.ledger, exportedAt: candidate.exportedAt)
+    }
+
+    private func cloudOfferMessage(_ offer: CloudOffer) -> String {
+        let remote = "云端 \(PeaDate.dayTimeLabel(offer.exportedAt))：\(offer.ledger.products.count) 个商品、\(offer.ledger.sales.count) 条流水"
+        let local = "本机现在：\(store.ledger.products.count) 个商品、\(store.ledger.sales.count) 条流水"
+        return "\(remote)\n\(local)\n\n取回会覆盖本机数据，覆盖前先自动存一份本机快照，取错了能退回来。"
+    }
+}
+
+/// 启动时云端比本机新，用在确认框上的候选数据。
+private struct CloudOffer: Identifiable {
+    let id = UUID()
+    var ledger: Ledger
+    var exportedAt: Date
 }
 
 enum AppTab: Hashable {

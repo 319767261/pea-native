@@ -41,7 +41,7 @@ enum BackupPicker {
         activeDelegate = nil
     }
 
-    private static func topViewController() -> UIViewController? {
+    fileprivate static func topViewController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = scenes.first { $0.activationState == .foregroundActive }?.windows.first { $0.isKeyWindow }
             ?? scenes.first?.windows.first { $0.isKeyWindow }
@@ -84,6 +84,59 @@ enum BackupPicker {
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
             BackupPicker.finish()
+            onCancel()
+        }
+    }
+}
+
+/// 选一个文件夹（不是文件）。用于把账本同步进 iCloud 云盘。
+///
+/// 与文件选择器同一套做法：直接 present 到最上层控制器、delegate 强引用住。
+/// `asCopy` 必须为 false——文件夹不能被复制进沙盒，要的就是原位置的书签。
+@MainActor
+enum FolderPicker {
+
+    private static var activeDelegate: FolderDelegate?
+
+    static func present(onPick: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
+        guard let host = BackupPicker.topViewController() else {
+            onCancel()
+            return
+        }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        picker.allowsMultipleSelection = false
+
+        let delegate = FolderDelegate(onPick: onPick, onCancel: onCancel)
+        activeDelegate = delegate
+        picker.delegate = delegate
+        host.present(picker, animated: true)
+    }
+
+    fileprivate static func finish() {
+        activeDelegate = nil
+    }
+
+    final class FolderDelegate: NSObject, UIDocumentPickerDelegate {
+        private let onPick: (URL) -> Void
+        private let onCancel: () -> Void
+
+        init(onPick: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
+            self.onPick = onPick
+            self.onCancel = onCancel
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            let url = urls.first
+            FolderPicker.finish()
+            if let url {
+                onPick(url)
+            } else {
+                onCancel()
+            }
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            FolderPicker.finish()
             onCancel()
         }
     }

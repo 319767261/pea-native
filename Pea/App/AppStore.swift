@@ -72,6 +72,9 @@ final class AppStore {
     /// 跨页跳转请求，目标页消费后置空
     var jump: TabJump?
 
+    /// iCloud 云盘中转（文件夹书签，不是 CloudKit）
+    let cloud = CloudBridge()
+
     private let fileManager = FileManager.default
     private let rootDirectory: URL
     private let ledgerURL: URL
@@ -132,6 +135,8 @@ final class AppStore {
                 directory: snapshotDirectory,
                 limit: Self.maxSnapshots
             )
+            // 本机落盘成功后才写云端：本机都写不进去时，云端更不该覆盖旧数据
+            cloud.scheduleSync(ledger)
         } catch {
             // 写入失败时不能假装成功：红条常驻，同时清掉刚才的成功提示
             storageFailure = "数据没能写入本机：\(error.localizedDescription)"
@@ -179,6 +184,15 @@ final class AppStore {
 
     func snapshots() -> [SnapshotMeta] {
         SnapshotStore.list(in: snapshotDirectory)
+    }
+
+    /// 从云端取回数据。和导入备份走同一条路：先给本机留一份快照再覆盖，
+    /// 取错了能在「本机快照」里退回来。
+    func applyCloudRestore(_ incoming: Ledger) {
+        persist(kind: .manual)
+        ledger = incoming
+        persist(kind: .migration)
+        show("已从 iCloud 取回 \(incoming.products.count) 个商品、\(incoming.sales.count) 条流水", kind: .success)
     }
 
     /// 「文件」App 里 App 自己的文件夹（Documents）。
