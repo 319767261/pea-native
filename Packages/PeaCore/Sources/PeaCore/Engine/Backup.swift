@@ -56,23 +56,24 @@ public enum BackupCodec {
     }
 
     public static func decode(_ data: Data) throws -> Ledger {
-        let document: BackupDocument
-        do {
-            document = try makeDecoder().decode(BackupDocument.self, from: data)
-        } catch {
-            // 兼容只有账本对象的裸 JSON
-            if let ledger = try? makeDecoder().decode(Ledger.self, from: data) {
-                return ledger
+        if let document = try? makeDecoder().decode(BackupDocument.self, from: data) {
+            guard document.format == BackupDocument.formatIdentifier else {
+                throw BackupError.notPeaBackup
             }
-            throw BackupError.corrupted(error.localizedDescription)
+            guard document.version <= 1 else {
+                throw BackupError.unsupportedVersion(document.version)
+            }
+            return document.ledger
         }
-        guard document.format == BackupDocument.formatIdentifier else {
-            throw BackupError.notPeaBackup
+        // 兼容只有账本对象的裸 JSON
+        if let ledger = try? makeDecoder().decode(Ledger.self, from: data) {
+            return ledger
         }
-        guard document.version <= 1 else {
-            throw BackupError.unsupportedVersion(document.version)
+        // 网页版（v1.x）导出的备份，字段与金额格式都不同，交给专门的转换器
+        if WebBackupImporter.looksLikeWebBackup(data) {
+            return try WebBackupImporter.importLedger(from: data)
         }
-        return document.ledger
+        throw BackupError.corrupted("无法识别的备份格式")
     }
 
     /// 导出文件名：豌豆备份-20261102-2310.json
