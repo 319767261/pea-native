@@ -5,6 +5,11 @@ name: Build unsigned IPA
 on:
   push:
     branches: [main]
+    # 只改文档或 CI 配置时不重新编译，省 macOS 额度
+    paths-ignore:
+      - "**.md"
+      - ".github/**"
+      - ".gitignore"
   workflow_dispatch:
     inputs:
       runner:
