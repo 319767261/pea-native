@@ -419,7 +419,6 @@ struct ReportsView: View {
     }
 
     private var flowRows: [FlowRow] {
-        let timeFormat = Date.FormatStyle.dateTime.month().day().hour().minute()
         switch flow {
         case .sale:
             return store.ledger.sales
@@ -428,7 +427,7 @@ struct ReportsView: View {
                 .map { sale in
                     FlowRow(
                         title: sale.name,
-                        subtitle: "\(sale.time.formatted(timeFormat)) · \(sale.code) · \(sale.price.formatted)×\(sale.quantity)",
+                        subtitle: "\(PeaDate.compactDayTimeLabel(sale.time)) · \(sale.code) · \(sale.price.formatted)×\(sale.quantity)",
                         amount: sale.total.formatted,
                         tint: PeaTheme.ink
                     )
@@ -440,7 +439,7 @@ struct ReportsView: View {
                 .map { record in
                     FlowRow(
                         title: record.name,
-                        subtitle: "\(record.time.formatted(timeFormat)) · \(record.code) · 退 \(record.quantity) 件",
+                        subtitle: "\(PeaDate.compactDayTimeLabel(record.time)) · \(record.code) · 退 \(record.quantity) 件",
                         amount: "−\(record.total.formatted)",
                         tint: PeaTheme.warning
                     )
@@ -452,7 +451,7 @@ struct ReportsView: View {
                 .map { record in
                     FlowRow(
                         title: record.name,
-                        subtitle: "\(record.time.formatted(timeFormat)) · 进价 \(record.cost.formatted)×\(record.quantity)",
+                        subtitle: "\(PeaDate.compactDayTimeLabel(record.time)) · 进价 \(record.cost.formatted)×\(record.quantity)",
                         amount: "−\(record.total.formatted)",
                         tint: PeaTheme.success
                     )
@@ -464,7 +463,7 @@ struct ReportsView: View {
                 .map { expense in
                     FlowRow(
                         title: expense.note.isEmpty ? expense.category : "\(expense.category) · \(expense.note)",
-                        subtitle: expense.time.formatted(timeFormat),
+                        subtitle: PeaDate.compactDayTimeLabel(expense.time),
                         amount: "−\(expense.amount.formatted)",
                         tint: PeaTheme.warning
                     )

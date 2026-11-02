@@ -31,6 +31,11 @@ enum PeaDate {
         formatter("M月d日 HH:mm").string(from: date)
     }
 
+    /// 11.3 14:30 —— 列表行里省宽度用
+    static func compactDayTimeLabel(_ date: Date) -> String {
+        formatter("M.d HH:mm").string(from: date)
+    }
+
     /// 2026年11月
     static func yearMonthLabel(_ date: Date) -> String {
         formatter("yyyy年M月").string(from: date)
