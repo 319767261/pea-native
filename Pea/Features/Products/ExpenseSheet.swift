@@ -74,7 +74,7 @@ struct ExpenseSheet: View {
                                                 .font(.system(size: 14, weight: .medium))
                                                 .foregroundStyle(PeaTheme.ink)
                                                 .lineLimit(1)
-                                            Text(expense.time.formatted(.dateTime.month().day().hour().minute()))
+                                            Text(PeaDate.dayTimeLabel(expense.time))
                                                 .font(.system(size: 11))
                                                 .foregroundStyle(PeaTheme.muted)
                                         }

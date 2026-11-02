@@ -28,16 +28,6 @@ struct HomeView: View {
             .background(PeaTheme.background)
             .navigationTitle("豌豆")
             .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        DataHealthView()
-                    } label: {
-                        Image(systemName: "externaldrive.badge.checkmark")
-                    }
-                    .tint(PeaTheme.primaryDark)
-                }
-            }
             .sheet(item: $activeSheet) { sheet in
                 switch sheet {
                 case .sale: SaleSheet()
@@ -60,7 +50,7 @@ struct HomeView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.85))
                 Spacer()
-                Text(Date.now.formatted(.dateTime.month().day().weekday(.abbreviated)))
+                Text(PeaDate.dayLabel(.now))
                     .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.8))
             }
@@ -229,7 +219,7 @@ struct HomeView: View {
                     .foregroundStyle(PeaTheme.ink)
                     .lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(sale.time.formatted(.dateTime.hour().minute()))
+                    Text(PeaDate.timeLabel(sale.time))
                     Text("·")
                     Text(sale.code)
                     if !sale.discount.isZero {

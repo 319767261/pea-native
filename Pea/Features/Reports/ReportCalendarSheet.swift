@@ -71,7 +71,7 @@ struct ReportCalendarSheet: View {
             .foregroundStyle(PeaTheme.primaryDark)
 
             Spacer()
-            Text(month.formatted(.dateTime.year().month()))
+            Text(PeaDate.yearMonthLabel(month))
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(PeaTheme.ink)
             Spacer()

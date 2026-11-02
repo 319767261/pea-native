@@ -201,7 +201,7 @@ struct DataHealthView: View {
                         if index > 0 { Divider().padding(.leading, 14) }
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(meta.createdAt.formatted(.dateTime.month().day().hour().minute()))
+                                Text(PeaDate.dayTimeLabel(meta.createdAt))
                                     .font(.system(size: 13, weight: .medium))
                                 Text("\(meta.kind.title) · \(max(1, meta.byteCount / 1024)) KB")
                                     .font(.system(size: 11))

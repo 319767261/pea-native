@@ -230,7 +230,7 @@ struct ReportsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {
-                            Text(day.day.formatted(.dateTime.month().day().weekday(.abbreviated)))
+                            Text(PeaDate.dayLabel(day.day))
                                 .font(.system(size: 14, weight: .semibold))
                             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                                 .font(.system(size: 9, weight: .semibold))
