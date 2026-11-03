@@ -283,11 +283,14 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
     private let scanQueue = DispatchQueue(label: "com.wandou.pos.scan", qos: .userInitiated)
     private var device: AVCaptureDevice?
     private var previewLayer: AVCaptureVideoPreviewLayer?
-    private var metadataOutput: AVCaptureMetadataOutput?
     private var hasDelivered = false
     private var wantsTorch = false
     private var focusBox: UIView?
     private var zoomStart: CGFloat = 1
+    private var zoomCeiling: CGFloat = 4
+    private var preferredZoom: CGFloat = 1
+    private var hasUserZoomed = false
+    private var skippedNudges = 0
     private var refocusTimer: Timer?
 
     /// 只留条码：去掉 PDF417 和 Aztec，这两种几乎不会出现在服装吊牌上，
@@ -306,7 +309,6 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer?.frame = view.bounds
-        updateRegionOfInterest()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -318,6 +320,8 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         // 在 Swift 6 的并发检查下更安全，也不会出现会话在后台线程被释放的问题。
         guard !session.isRunning else { return }
         session.startRunning()
+        // 个别机型 startRunning 之后会把倍数打回 1，补一次；用户自己捏过就不动
+        applyPreferredZoom()
         startRefocusTimer()
     }
 
@@ -342,8 +346,12 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         device = camera
 
         session.beginConfiguration()
-        // 720p 足够解条码，帧率更稳；4K 只会拖慢每帧的检测耗时
-        if session.canSetSessionPreset(.hd1280x720) {
+        // 1080p 而不是 720p：服装吊牌上的 EAN-13 只有 3 厘米出头，
+        // 40 厘米外每个模块在 720p 上落不到 1 个像素，解码器根本无从下手。
+        // 换成 1080p，同样的距离每个模块多一半像素，这是「扫不出来」的头号原因。
+        if session.canSetSessionPreset(.hd1920x1080) {
+            session.sessionPreset = .hd1920x1080
+        } else if session.canSetSessionPreset(.hd1280x720) {
             session.sessionPreset = .hd1280x720
         }
         session.addInput(input)
@@ -354,7 +362,6 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
             output.setMetadataObjectsDelegate(self, queue: scanQueue)
             let usable = Self.wantedTypes.filter { output.availableMetadataObjectTypes.contains($0) }
             output.metadataObjectTypes = usable.isEmpty ? output.availableMetadataObjectTypes : usable
-            metadataOutput = output
         }
         session.commitConfiguration()
 
@@ -365,6 +372,19 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         preview.frame = view.bounds
         view.layer.addSublayer(preview)
         previewLayer = preview
+    }
+
+    /// 有些机型会话启动后会把倍数复位成 1，这里补回来；
+    /// 用户自己捏过就不动，免得抢他的操作。
+    private func applyPreferredZoom() {
+        guard !hasUserZoomed, let device,
+              abs(device.videoZoomFactor - preferredZoom) > 0.05 else { return }
+        do {
+            try device.lockForConfiguration()
+            device.videoZoomFactor = preferredZoom
+            device.unlockForConfiguration()
+        } catch {
+        }
     }
 
     /// 对焦是这里最慢的一环，集中把参数压到「近距离、连续、少抖动」。
@@ -394,23 +414,18 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
             if camera.isLowLightBoostSupported {
                 camera.automaticallyEnablesLowLightBoostWhenAvailable = true
             }
-            camera.videoZoomFactor = 1
+            // 默认抬到 1.5 倍。广角 1 倍时条码在画面里只占很小一块，
+            // 抬高一点等于把传感器中间那块直接裁出来用——条码每个模块能分到的
+            // 像素跟着涨一半，而画面还是 1080p，不用插值。
+            // 上限卡在 upscaleThreshold：超过这个倍数就是硬放大，只会更糊。
+            let threshold = max(1, camera.activeFormat.videoZoomFactorUpscaleThreshold)
+            zoomCeiling = min(threshold, camera.activeFormat.videoMaxZoomFactor)
+            preferredZoom = min(1.5, zoomCeiling)
+            camera.videoZoomFactor = preferredZoom
             camera.unlockForConfiguration()
         } catch {
             // 参数设置失败不影响扫码，保持默认行为即可
         }
-    }
-
-    /// 只识别取景框里看得到的那一块。
-    /// 预览用的是 resizeAspectFill，画面本来就被裁掉了一条边，
-    /// 检测区域跟着收窄，一帧要过解码器的像素也随之减少。
-    private func updateRegionOfInterest() {
-        guard let previewLayer, let metadataOutput else { return }
-        let bounds = view.bounds
-        guard bounds.width > 40, bounds.height > 40 else { return }
-        let rect = previewLayer.metadataOutputRectConverted(fromLayerRect: bounds)
-        guard rect.width > 0.02, rect.height > 0.02, rect.width <= 1, rect.height <= 1 else { return }
-        metadataOutput.rectOfInterest = rect
     }
 
     // MARK: 手电筒
@@ -479,8 +494,10 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         switch gesture.state {
         case .began:
             zoomStart = device.videoZoomFactor
+            hasUserZoomed = true
         case .changed:
-            let limit = min(6, device.activeFormat.videoMaxZoomFactor)
+            // 上限卡在「真裁切」的边界内，再往上就是插值放大，画面只会更糊
+            let limit = max(zoomCeiling, device.videoZoomFactor)
             let target = min(max(zoomStart * gesture.scale, 1), limit)
             do {
                 try device.lockForConfiguration()
@@ -530,6 +547,14 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
 
     private func nudgeFocus() {
         guard let device, !hasDelivered, view.window != nil else { return }
+        // 镜头正在自己走对焦行程时插一脚，只会把它打断又重来，
+        // 看起来就是「一直在对，一直扫不出来」。连让三轮都还在动，说明它自己
+        // 找不到落点（多半是距离超出近端行程），这时才强制搜一遍。
+        if device.isAdjustingFocus {
+            skippedNudges += 1
+            if skippedNudges < 3 { return }
+        }
+        skippedNudges = 0
         do {
             try device.lockForConfiguration()
             if device.isAutoFocusRangeRestrictionSupported {
