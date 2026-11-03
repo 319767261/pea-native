@@ -1,75 +1,49 @@
 import SwiftUI
 import AVFoundation
 
-/// 扫码：AVFoundation 直连摄像头识别条码，比识别文字更稳，
-/// 也不需要第三方库。模拟器没有摄像头，会显示提示。
+/// 扫码：AVFoundation 直连摄像头识别条码，比识别文字更稳，也不需要第三方库。
+///
+/// 相机只占中间一块取景框，不再铺满整屏。铺满时画面里全是墙、货架和地面，
+/// 条码在其中很小；框住之后人会自然把手机凑近，条码占画面的比例大了，
+/// 解码成功率随之上升——这比任何参数调优都管用。
 struct BarcodeScannerSheet: View {
     var onCode: (String) -> Void
+
     @Environment(\.dismiss) private var dismiss
     @State private var permission: PermissionState = .unknown
+    @State private var torchOn = false
 
     enum PermissionState { case unknown, granted, denied }
+
+    /// 有没有闪光灯（模拟器和部分 iPad 没有），没有就不摆这个按钮
+    private let hasTorch: Bool =
+        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)?.hasTorch ?? false
 
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                backdrop
 
                 switch permission {
                 case .granted:
-                    BarcodeScannerView { code in
-                        onCode(code)
-                        dismiss()
-                    }
-                    .ignoresSafeArea()
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(.white.opacity(0.9), lineWidth: 2)
-                        .frame(width: 260, height: 150)
-                    VStack {
-                        Spacer()
-                        Text("对准取景框 · 轻点屏幕对焦 · 双指缩放")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(.black.opacity(0.4), in: Capsule())
-                            .padding(.bottom, 40)
-                    }
+                    scannerContent
                 case .unknown:
                     ProgressView().tint(.white)
                 case .denied:
-                    VStack(spacing: 12) {
-                        Image(systemName: "camera.fill")
-                            .font(.system(size: 34))
-                            .foregroundStyle(.white.opacity(0.7))
-                        Text("没有相机权限")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
-                        Text("到「设置 → 豌豆 → 相机」里打开，或直接在搜索框输入货号")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.white.opacity(0.75))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 40)
-                        Button("打开设置") {
-                            if let url = URL(string: UIApplication.openSettingsURLString) {
-                                UIApplication.shared.open(url)
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(PeaTheme.primaryDark)
-                        .padding(.top, 4)
-                    }
+                    deniedContent
                 }
             }
             .navigationTitle("扫码")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("关闭") { dismiss() }
-                        .tint(.white)
+                        .font(.system(size: 15, weight: .medium))
+                        .tint(.white.opacity(0.9))
                 }
             }
-            .toolbarBackground(.black.opacity(0.5), for: .navigationBar)
         }
         .task {
             switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -83,10 +57,203 @@ struct BarcodeScannerSheet: View {
             }
         }
     }
+
+    // MARK: 背景
+
+    private var backdrop: some View {
+        ZStack {
+            Color(red: 0.043, green: 0.055, blue: 0.043).ignoresSafeArea()
+            // 取景框背后一团很淡的豌豆绿，深色底不至于死板
+            RadialGradient(
+                colors: [PeaTheme.primary.opacity(0.15), .clear],
+                center: .center,
+                startRadius: 8,
+                endRadius: 280
+            )
+            .frame(width: 520, height: 520)
+            .offset(y: -30)
+            .blur(radius: 16)
+            .allowsHitTesting(false)
+        }
+    }
+
+    // MARK: 取景
+
+    private var scannerContent: some View {
+        GeometryReader { geo in
+            let width = min(geo.size.width - 48, 400)
+            VStack(spacing: 0) {
+                Spacer(minLength: 8)
+
+                VStack(spacing: 5) {
+                    Text("把条码放进框里")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                    Text("停一下就好，识别到自动填入")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.white.opacity(0.42))
+                }
+
+                viewfinder(width: width)
+                    .padding(.top, 20)
+
+                tips
+                    .padding(.top, 16)
+
+                footer
+                    .padding(.top, 26)
+
+                Spacer(minLength: 8)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 10)
+        }
+    }
+
+    private func viewfinder(width: CGFloat) -> some View {
+        let height = width * 0.66
+        return ZStack {
+            BarcodeScannerView(
+                onCode: { code in
+                    onCode(code)
+                    dismiss()
+                },
+                torchOn: torchOn
+            )
+            ScanSweep()
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(.white.opacity(0.16), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(0.45), radius: 22, y: 10)
+    }
+
+    private var tips: some View {
+        VStack(spacing: 18) {
+            HStack(spacing: 6) {
+                Image(systemName: "hand.tap")
+                Text("轻点对焦")
+                Text("·").opacity(0.35)
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                Text("双指放大")
+            }
+            .font(.system(size: 12, weight: .regular))
+            .foregroundStyle(.white.opacity(0.36))
+
+            if hasTorch {
+                Button {
+                    torchOn.toggle()
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: torchOn ? "flashlight.on.fill" : "flashlight.off.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text(torchOn ? "手电筒已开" : "手电筒")
+                            .font(.system(size: 13.5, weight: .medium))
+                    }
+                    .foregroundStyle(torchOn ? PeaTheme.ink : Color.white.opacity(0.88))
+                    .padding(.horizontal, 17)
+                    .padding(.vertical, 10)
+                    .background {
+                        Capsule().fill(torchOn ? PeaTheme.primary : Color.white.opacity(0.09))
+                    }
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(Color.white.opacity(torchOn ? 0 : 0.14), lineWidth: 1)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var footer: some View {
+        Text(hasTorch
+             ? "扫不出来？把手机拿远一点再试，或者打开手电筒"
+             : "扫不出来？把手机拿远一点，等画面清楚再对准")
+            .font(.system(size: 11.5))
+            .foregroundStyle(.white.opacity(0.28))
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+    }
+
+    // MARK: 没有权限
+
+    private var deniedContent: some View {
+        VStack(spacing: 13) {
+            ZStack {
+                Circle()
+                    .fill(.white.opacity(0.06))
+                    .frame(width: 78, height: 78)
+                Image(systemName: "camera.metering.unknown")
+                    .font(.system(size: 30, weight: .light))
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+            .padding(.bottom, 2)
+
+            Text("没有相机权限")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+
+            Text("到「设置 → 豌豆 → 相机」里打开，\n或者直接在搜索框输入货号")
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.5))
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+
+            Button("打开设置") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .buttonStyle(.borderedProminent)
+            .tint(PeaTheme.primary)
+            .foregroundStyle(PeaTheme.ink)
+            .padding(.top, 10)
+        }
+        .padding(.horizontal, 32)
+    }
+}
+
+/// 取景框里来回扫的一道细光：只用来表示「在识别」，
+/// 不参与命中测试，免得挡住点按对焦。
+private struct ScanSweep: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { geo in
+            let inset: CGFloat = 14
+            let travel = max(geo.size.height - inset * 2, 1)
+            LinearGradient(
+                colors: [.clear, PeaTheme.primary.opacity(0.7), .clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: 1.5)
+            .shadow(color: PeaTheme.primary.opacity(0.55), radius: 4)
+            .offset(y: inset + travel * phase)
+        }
+        .opacity(reduceMotion ? 0.4 : 1)
+        .allowsHitTesting(false)
+        .onAppear {
+            guard !reduceMotion else { return }
+            // 全程 2 秒一个来回：太快像故障，太慢看不出在动
+            withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
+                phase = 1
+            }
+        }
+    }
 }
 
 struct BarcodeScannerView: UIViewControllerRepresentable {
     var onCode: (String) -> Void
+    var torchOn: Bool
 
     func makeUIViewController(context: Context) -> ScannerViewController {
         let controller = ScannerViewController()
@@ -94,7 +261,17 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
         return controller
     }
 
-    func updateUIViewController(_ uiViewController: ScannerViewController, context: Context) {}
+    func updateUIViewController(_ uiViewController: ScannerViewController, context: Context) {
+        uiViewController.setTorch(torchOn)
+    }
+}
+
+/// 码框中心离画面中心有多远。`bounds` 是 0…1 的归一化坐标，
+/// 1D 码跨整行时 midX 接近 0.5，比较的是纵向偏移。
+private func offCenterDistance(_ rect: CGRect) -> CGFloat {
+    let dx = rect.midX - 0.5
+    let dy = rect.midY - 0.5
+    return dx * dx + dy * dy
 }
 
 final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
@@ -102,13 +279,22 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
     var onCode: ((String) -> Void)?
 
     private let session = AVCaptureSession()
+    /// 识别回调不放主队列：主线程在滚列表、跑动画时，回调排队会让人以为「扫不上」
+    private let scanQueue = DispatchQueue(label: "com.wandou.pos.scan", qos: .userInitiated)
     private var device: AVCaptureDevice?
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var metadataOutput: AVCaptureMetadataOutput?
     private var hasDelivered = false
+    private var wantsTorch = false
     private var focusBox: UIView?
     private var zoomStart: CGFloat = 1
     private var refocusTimer: Timer?
+
+    /// 只留条码：去掉 PDF417 和 Aztec，这两种几乎不会出现在服装吊牌上，
+    /// 每少一种，每帧就少跑一遍二维检测。
+    private static let wantedTypes: [AVMetadataObject.ObjectType] = [
+        .ean13, .ean8, .upce, .code128, .code39, .code93, .itf14, .qr, .dataMatrix
+    ]
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -127,6 +313,7 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         super.viewWillAppear(animated)
         hasDelivered = false
         ScanFeedback.shared.prepare()
+        applyTorch()
         // 同步启停：相机初始化约需百毫秒，换来的是不跨线程持有 AVCaptureSession，
         // 在 Swift 6 的并发检查下更安全，也不会出现会话在后台线程被释放的问题。
         guard !session.isRunning else { return }
@@ -138,6 +325,8 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         super.viewWillDisappear(animated)
         refocusTimer?.invalidate()
         refocusTimer = nil
+        // 关灯要在停会话之前：会话一停，设备就归还了，手电筒会一直亮到超时
+        setTorch(false)
         if session.isRunning { session.stopRunning() }
     }
 
@@ -162,11 +351,9 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         let output = AVCaptureMetadataOutput()
         if session.canAddOutput(output) {
             session.addOutput(output)
-            output.setMetadataObjectsDelegate(self, queue: .main)
-            output.metadataObjectTypes = [
-                .ean13, .ean8, .code128, .code39, .code93,
-                .upce, .itf14, .qr, .pdf417, .aztec, .dataMatrix
-            ]
+            output.setMetadataObjectsDelegate(self, queue: scanQueue)
+            let usable = Self.wantedTypes.filter { output.availableMetadataObjectTypes.contains($0) }
+            output.metadataObjectTypes = usable.isEmpty ? output.availableMetadataObjectTypes : usable
             metadataOutput = output
         }
         session.commitConfiguration()
@@ -214,21 +401,34 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         }
     }
 
-    /// 只扫取景框附近：检测面积小了，每帧的耗时随之下降；
-    /// 放宽到取景框的 1.5 倍，给手抖和条码偏移留余量。
+    /// 只识别取景框里看得到的那一块。
+    /// 预览用的是 resizeAspectFill，画面本来就被裁掉了一条边，
+    /// 检测区域跟着收窄，一帧要过解码器的像素也随之减少。
     private func updateRegionOfInterest() {
         guard let previewLayer, let metadataOutput else { return }
         let bounds = view.bounds
         guard bounds.width > 40, bounds.height > 40 else { return }
-        let width = min(bounds.width, 390)
-        let height = min(bounds.height, 225)
-        let rect = CGRect(
-            x: bounds.midX - width / 2,
-            y: bounds.midY - height / 2,
-            width: width,
-            height: height
-        )
-        metadataOutput.rectOfInterest = previewLayer.metadataOutputRectConverted(fromLayerRect: rect)
+        let rect = previewLayer.metadataOutputRectConverted(fromLayerRect: bounds)
+        guard rect.width > 0.02, rect.height > 0.02, rect.width <= 1, rect.height <= 1 else { return }
+        metadataOutput.rectOfInterest = rect
+    }
+
+    // MARK: 手电筒
+
+    func setTorch(_ on: Bool) {
+        wantsTorch = on
+        applyTorch()
+    }
+
+    private func applyTorch() {
+        guard let device, device.hasTorch, device.torchMode != (wantsTorch ? .on : .off) else { return }
+        do {
+            try device.lockForConfiguration()
+            device.torchMode = wantsTorch ? .on : .off
+            device.unlockForConfiguration()
+        } catch {
+            // 开不了灯不影响识别，保持现状
+        }
     }
 
     // MARK: 对焦交互
@@ -301,6 +501,7 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         box.layer.borderWidth = 1.5
         box.layer.cornerRadius = 6
         box.alpha = 0
+        box.isUserInteractionEnabled = false
         view.addSubview(box)
         focusBox = box
         UIView.animate(withDuration: 0.16, animations: {
@@ -373,10 +574,19 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         didOutput metadataObjects: [AVMetadataObject],
         from connection: AVCaptureConnection
     ) {
-        guard let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
-              let value = object.stringValue,
-              !value.isEmpty
-        else { return }
+        let codes = metadataObjects
+            .compactMap { $0 as? AVMetadataMachineReadableCodeObject }
+            .filter { ($0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).count ?? 0) >= 3 }
+
+        guard !codes.isEmpty else { return }
+
+        // 一屏里同时出现几个码时，取离画面中心最近的那个：
+        // 数组第一个是系统检测完成的先后顺序，跟用户对着谁没关系。
+        let best = codes.min { lhs, rhs in
+            offCenterDistance(lhs.bounds) < offCenterDistance(rhs.bounds)
+        }
+        guard let raw = best?.stringValue else { return }
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
 
         Task { @MainActor in
             guard !self.hasDelivered else { return }
