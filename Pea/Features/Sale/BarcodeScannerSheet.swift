@@ -1,6 +1,5 @@
 import SwiftUI
 import AVFoundation
-import AudioToolbox
 
 /// 扫码：AVFoundation 直连摄像头识别条码，比识别文字更稳，
 /// 也不需要第三方库。模拟器没有摄像头，会显示提示。
@@ -127,6 +126,7 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         hasDelivered = false
+        ScanFeedback.shared.prepare()
         // 同步启停：相机初始化约需百毫秒，换来的是不跨线程持有 AVCaptureSession，
         // 在 Swift 6 的并发检查下更安全，也不会出现会话在后台线程被释放的问题。
         guard !session.isRunning else { return }
@@ -383,7 +383,7 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
             self.hasDelivered = true
             self.refocusTimer?.invalidate()
             self.refocusTimer = nil
-            AudioServicesPlaySystemSound(1104)
+            ScanFeedback.shared.success()
             self.onCode?(value)
         }
     }
