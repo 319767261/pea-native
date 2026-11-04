@@ -111,6 +111,22 @@ jobs:
             echo "$KEY = $VALUE"
             test "$VALUE" = "true" || { echo "$KEY 写入失败"; exit 1; }
           done
+          # 连店里那台小主机用的是明文 http（局域网 IP 或 Tailscale 的 100.x 地址），
+          # ATS 默认只放行 https，不显式放开的话请求会被系统直接掐掉，
+          # App 里只会看到「连不上」，排查起来很费劲。
+          $PB -c "Add :NSAppTransportSecurity dict" "$APP/Info.plist" 2>/dev/null || true
+          $PB -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$APP/Info.plist" 2>/dev/null \
+            || $PB -c "Set :NSAppTransportSecurity:NSAllowsArbitraryLoads true" "$APP/Info.plist"
+          ATS=$($PB -c "Print :NSAppTransportSecurity:NSAllowsArbitraryLoads" "$APP/Info.plist")
+          echo "ATS 允许明文 http = $ATS"
+          test "$ATS" = "true" || { echo "ATS 写入失败"; exit 1; }
+
+          # iOS 14 起访问局域网设备会弹「本地网络」授权，缺这条说明文案 iOS 会拒绝弹窗
+          DESC='用于连接店里那台备份服务器，把账本同步到局域网内的机器。'
+          $PB -c "Add :NSLocalNetworkUsageDescription string $DESC" "$APP/Info.plist" 2>/dev/null \
+            || $PB -c "Set :NSLocalNetworkUsageDescription $DESC" "$APP/Info.plist"
+          echo "本地网络说明 = $($PB -c 'Print :NSLocalNetworkUsageDescription' "$APP/Info.plist")"
+
           rm -rf out && mkdir -p out/Payload
           cp -R "$APP" out/Payload/
           cd out

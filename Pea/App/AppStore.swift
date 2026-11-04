@@ -101,6 +101,9 @@ final class AppStore {
             let data = try BackupCodec.encode(ledger)
             try data.write(to: ledgerURL, options: .atomic)
             storageFailure = nil
+            // 配了服务器就顺手传一份。内部有 4 秒防抖，网络不通也只是记个失败，
+            // 绝不会反过来影响本机这次写入。
+            SyncEngine.shared.scheduleUpload(data)
         } catch {
             // 写入失败时不能假装成功：红条常驻，同时清掉刚才的成功提示
             storageFailure = "数据没能写入本机：\(error.localizedDescription)"
