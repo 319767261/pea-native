@@ -140,6 +140,22 @@ final class AppStore {
         return try BackupCodec.decode(data)
     }
 
+    /// 把服务器上的账本落到本机。
+    ///
+    /// 和 `applyImport` 的区别是**不触发上传**：走 persist() 会把刚拉下来的内容
+    /// 原样再传一遍，白涨一版，还可能和另一台设备打架。
+    func adoptRemote(_ incoming: Ledger, version: Int) {
+        ledger = incoming
+        do {
+            let data = try BackupCodec.encode(ledger)
+            try data.write(to: ledgerURL, options: .atomic)
+            storageFailure = nil
+        } catch {
+            storageFailure = "同步下来的账本没能写入本机：\(error.localizedDescription)"
+        }
+        SyncSettings.shared.noteSynced(version: version)
+    }
+
     /// 用解析好的账本整体覆盖当前数据。
     func applyImport(_ incoming: Ledger) {
         ledger = incoming

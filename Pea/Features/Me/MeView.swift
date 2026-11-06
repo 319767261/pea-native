@@ -126,7 +126,9 @@ struct MeView: View {
     /// 「我的」页那一行右侧的小字：没配就写未设置，配了就写状态
     private var syncDetail: String {
         guard sync.isConfigured else { return "未设置" }
+        if sync.conflictVersion != nil { return "两边都改了" }
         if sync.lastError != nil { return "上次失败" }
+        if sync.live { return "实时" }
         return sync.autoBackup ? "自动" : "手动"
     }
 

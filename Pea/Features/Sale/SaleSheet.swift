@@ -15,6 +15,9 @@ struct SaleSheet: View {
     /// 连续补记同一天时不重置，免得每单都要重选一次。
     @State private var saleTime = Date.now
     @State private var timePickerPresented = false
+    @State private var sync = SyncSettings.shared
+    /// 进来时没抢到编辑锁，说明另一台设备正在记。只提示，不拦人。
+    @State private var lockTakenByOther = false
     @FocusState private var focus: Field?
 
     private enum Field { case search, price }
@@ -89,6 +92,34 @@ struct SaleSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .task {
+            // 进开单页先占锁，同时补一次最新账本：用旧库存开单是最容易出错的地方。
+            // 占不到锁不拦人，只提示；真撞上了还有上传时的 409 兜底。
+            let granted = await SyncEngine.shared.claimLock()
+            if !granted { lockTakenByOther = true }
+            await SyncEngine.shared.refreshState()
+        }
+        .onDisappear {
+            SyncEngine.shared.releaseLock()
+        }
+    }
+
+    /// 另一台设备正在开单时的提示条
+    @ViewBuilder
+    private var lockNotice: some View {
+        if lockTakenByOther, let who = sync.remoteLock?.device, sync.remoteLock?.held == true {
+            HStack(spacing: 8) {
+                Image(systemName: "ipad.and.iphone")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("\(who) 正在开单，两边同时记可能对不上")
+                    .font(.system(size: 12, weight: .medium))
+                Spacer(minLength: 4)
+            }
+            .foregroundStyle(PeaTheme.warning)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(PeaTheme.warningSoft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
     }
 
     // MARK: 选货
@@ -111,6 +142,8 @@ struct SaleSheet: View {
                     .padding(.vertical, 9)
                     .background(PeaTheme.warningSoft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
+
+                lockNotice
 
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")

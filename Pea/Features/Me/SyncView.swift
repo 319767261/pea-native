@@ -22,6 +22,7 @@ struct SyncView: View {
         ScrollView {
             VStack(spacing: 12) {
                 statusCard
+                conflictCard
                 addressCard
                 actionCard
                 tipsCard
@@ -61,6 +62,15 @@ struct SyncView: View {
                     StatPill(text: statusText, tint: statusTint)
                 }
 
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(settings.live ? PeaTheme.success : PeaTheme.muted.opacity(0.35))
+                        .frame(width: 6, height: 6)
+                    Text(liveText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(settings.live ? PeaTheme.success : PeaTheme.muted)
+                }
+
                 Text(settings.lastBackupText)
                     .font(.system(size: 12))
                     .foregroundStyle(PeaTheme.muted)
@@ -71,9 +81,55 @@ struct SyncView: View {
                         .foregroundStyle(PeaTheme.danger)
                         .lineSpacing(2)
                 } else if settings.syncedVersion > 0 {
-                    Text("服务器上是第 \(settings.syncedVersion) 版")
+                    Text(versionLine)
+                        .font(.system(size: 11))
+                        .foregroundStyle(settings.remoteAhead ? PeaTheme.warning : PeaTheme.muted)
+                }
+            }
+        }
+    }
+
+    private var liveText: String {
+        guard settings.isConfigured else { return "还没连服务器" }
+        if settings.live { return "实时连接中" }
+        return "连接断了，正在重试"
+    }
+
+    private var versionLine: String {
+        let server = settings.serverVersion
+        let mine = settings.syncedVersion
+        if server > mine { return "服务器到第 \(server) 版了，本机还停在 \(mine)" }
+        if mine > server { return "本机第 \(mine) 版，服务器第 \(max(server, 0)) 版" }
+        return "本机与服务器同为第 \(mine) 版"
+    }
+
+    /// 两边都改了才出现。不给自动合并——同一笔单该以哪边为准，只有店里的人知道。
+    @ViewBuilder
+    private var conflictCard: some View {
+        if let version = settings.conflictVersion {
+            PeaCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.triangle.branch")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("两边都改了")
+                            .font(.system(size: 14, weight: .semibold))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(PeaTheme.warning)
+
+                    Text("服务器上已经是第 \(version) 版，本机这份没能传上去。挑一边留下，另一边的改动会丢。")
                         .font(.system(size: 11))
                         .foregroundStyle(PeaTheme.muted)
+                        .lineSpacing(3)
+
+                    HStack(spacing: 14) {
+                        Button("以服务器为准") { Task { await loadForRestore() } }
+                        Button("以本机为准") { Task { await backupNow(force: true) } }
+                        Spacer(minLength: 0)
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .disabled(busy != nil)
                 }
             }
         }
@@ -117,6 +173,16 @@ struct SyncView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("改完自动备份").font(.system(size: 13, weight: .medium))
                         Text("停手 4 秒后上传一次，连着改只传最后那次")
+                            .font(.system(size: 11))
+                            .foregroundStyle(PeaTheme.muted)
+                    }
+                }
+                .tint(PeaTheme.primaryDark)
+
+                Toggle(isOn: $settings.autoPull) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("另一台改了就自动同步过来").font(.system(size: 13, weight: .medium))
+                        Text("只在本机没有待上传改动时才拉，不会冲掉你刚记的账")
                             .font(.system(size: 11))
                             .foregroundStyle(PeaTheme.muted)
                     }
@@ -197,7 +263,7 @@ struct SyncView: View {
         PeaCard {
             VStack(alignment: .leading, spacing: 6) {
                 Text("它是怎么工作的").font(.system(size: 13, weight: .semibold))
-                Text("账本还是存在手机里，服务器只是多留一份。店里断网、主机没开机，照样能开单；等网络回来再补传。服务器每收到一版留一份快照，最多留 50 份。")
+                Text("账本还是存在手机里，服务器只是多留一份。店里断网、主机没开机，照样能开单；等网络回来再补传。\n\n开着 App 时和服务器保持一条长连接，另一台设备一改，这边一秒内就知道。但 iOS 不允许后台保持连接，所以切到后台会断开，回到 App 时会自动补上。")
                     .font(.system(size: 11))
                     .foregroundStyle(PeaTheme.muted)
                     .lineSpacing(3)
@@ -219,6 +285,8 @@ struct SyncView: View {
             let meta = try await SyncClient.probe(base: base, token: settings.token)
             let version = meta.version ?? 0
             settings.lastError = nil
+            settings.serverVersion = version
+            SyncEngine.shared.resume()
             store.show(version > 0 ? "连上了，服务器上是第 \(version) 版" : "连上了，服务器上还没有备份", kind: .success)
         } catch {
             settings.noteFailure(error.localizedDescription)
