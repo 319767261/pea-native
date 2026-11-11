@@ -6,7 +6,6 @@ struct MeView: View {
     @State private var showingStockValue = false
     @State private var showingCategories = false
     @State private var showingAbout = false
-    @State private var sync = SyncSettings.shared
     @State private var backup = BackupSettings.shared
 
     var body: some View {
@@ -30,13 +29,6 @@ struct MeView: View {
                                 DataHealthView()
                             } label: {
                                 rowLabel("数据健康", detail: backup.summaryText, icon: "externaldrive.badge.checkmark", tint: PeaTheme.success)
-                            }
-                            .buttonStyle(.plain)
-                            Divider().padding(.leading, 52)
-                            NavigationLink {
-                                SyncView()
-                            } label: {
-                                rowLabel("服务器备份", detail: syncDetail, icon: "server.rack", tint: PeaTheme.primaryDark)
                             }
                             .buttonStyle(.plain)
                         }
@@ -122,15 +114,6 @@ struct MeView: View {
             rowLabel(title, detail: nil, icon: icon, tint: tint)
         }
         .buttonStyle(.plain)
-    }
-
-    /// 「我的」页那一行右侧的小字：没配就写未设置，配了就写状态
-    private var syncDetail: String {
-        guard sync.isConfigured else { return "未启用 · 可选" }
-        if sync.conflictVersion != nil { return "两边都改了" }
-        if sync.lastError != nil { return "上次失败" }
-        if sync.live { return "实时" }
-        return sync.autoBackup ? "自动" : "手动"
     }
 
     private func rowLabel(_ title: String, detail: String?, icon: String, tint: Color) -> some View {

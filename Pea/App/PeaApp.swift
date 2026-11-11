@@ -22,8 +22,6 @@ struct PeaApp: App {
 
 struct RootView: View {
     @Environment(AppStore.self) private var store
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var sync = SyncSettings.shared
 
     var body: some View {
         @Bindable var store = store
@@ -55,24 +53,6 @@ struct RootView: View {
             }
         }
         .animation(.spring(duration: 0.32), value: store.toast)
-        .task {
-            // 把「远端账本落到本机」这件事交给 SyncEngine，自己不认识 AppStore
-            SyncEngine.shared.onRemoteLedger = { ledger, version in
-                store.adoptRemote(ledger, version: version)
-            }
-            SyncEngine.shared.resume()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            // 后台留不住长连接，切回来重连并补一次状态；后台期间错过的变更，
-            // 靠这一次 probe 追平。
-            switch phase {
-            case .active: SyncEngine.shared.resume()
-            case .background: SyncEngine.shared.pause()
-            default: break
-            }
-        }
-        .onChange(of: sync.baseURL) { _, _ in SyncEngine.shared.resume() }
-        .onChange(of: sync.token) { _, _ in SyncEngine.shared.resume() }
         .overlay(alignment: .bottom) {
             if let failure = store.storageFailure {
                 StorageFailureBar(text: failure)

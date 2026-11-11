@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import PeaCore
 
 /// 待确认的导入：文件已解析成功，等用户点「导入并覆盖」。
@@ -12,9 +11,6 @@ private struct PendingBackup: Identifiable {
 struct DataHealthView: View {
     @Environment(AppStore.self) private var store
     @State private var backup = BackupSettings.shared
-    @State private var exportDocument: JSONFile?
-    @State private var exportName = ""
-    @State private var showExporter = false
     @State private var pendingBackup: PendingBackup?
 
     var body: some View {
@@ -32,12 +28,6 @@ struct DataHealthView: View {
         .background(PeaTheme.background)
         .navigationTitle("数据健康")
         .navigationBarTitleDisplayMode(.inline)
-        .fileExporter(
-            isPresented: $showExporter,
-            document: exportDocument,
-            contentType: .json,
-            defaultFilename: exportName
-        ) { _ in }
         .overlay {
             if let pending = pendingBackup {
                 PeaConfirmDialog(
@@ -187,23 +177,17 @@ struct DataHealthView: View {
         PeaCard {
             VStack(spacing: 10) {
                 Button {
-                    exportBackup()
+                    openPicker()
                 } label: {
-                    Label("导出备份到「文件」", systemImage: "square.and.arrow.up")
+                    Label("从「文件」选择备份恢复", systemImage: "square.and.arrow.down")
                 }
                 .buttonStyle(PeaPrimaryButtonStyle())
 
-                Button {
-                    openPicker()
-                } label: {
-                    Label("从「文件」选择备份", systemImage: "square.and.arrow.down")
-                }
-                .buttonStyle(PeaSecondaryButtonStyle())
-
-                Text("导出的是完整账本 JSON，可以发微信、存 iCloud、拷到电脑；换手机或重装后选它导入即可恢复。")
+                Text("换手机、重装 App 之后用这一项：选备份文件夹里的「豌豆账本-最新.json」，确认后即恢复。覆盖前会把当前数据另存为「豌豆账本-导入前备份.json」。")
                     .font(.system(size: 11))
                     .foregroundStyle(PeaTheme.muted)
                     .multilineTextAlignment(.center)
+                    .lineSpacing(2)
             }
         }
     }
@@ -227,7 +211,7 @@ struct DataHealthView: View {
                 bullet("换手机：旧手机上的数据不会自己跟过去，要导入备份。")
                 bullet("手机丢失、损坏、被抹掉。")
 
-                Text("所以最稳的做法是两件一起做：在下面选一个 iCloud 云盘文件夹作为外部备份位置（那份在 App 沙盒之外），再把「豌豆账本-最新.json」往电脑或 U 盘留一份。")
+                Text("所以最稳的做法是两件一起做：在上面那张卡片里选一个 iCloud 云盘文件夹作为外部备份位置（那份在 App 沙盒之外），再把「豌豆账本-最新.json」往电脑或 U 盘留一份。")
                     .font(.system(size: 11))
                     .foregroundStyle(PeaTheme.muted)
                     .lineSpacing(3)
@@ -309,17 +293,6 @@ struct DataHealthView: View {
         }
     }
 
-    private func exportBackup() {
-        do {
-            let result = try store.exportBackupData()
-            exportDocument = JSONFile(data: result.data)
-            exportName = result.fileName.replacingOccurrences(of: ".json", with: "")
-            showExporter = true
-        } catch {
-            store.show(error.localizedDescription, kind: .failure)
-        }
-    }
-
     private func applyPendingImport() {
         guard let pending = pendingBackup else { return }
         store.applyImport(pending.ledger)
@@ -329,7 +302,7 @@ struct DataHealthView: View {
     private func importMessage(for pending: PendingBackup) -> String {
         let incoming = "这份备份：\(pending.ledger.products.count) 个商品、\(pending.ledger.sales.count) 条流水、\(pending.ledger.returns.count) 条退货。"
         let current = "当前本机：\(store.ledger.products.count) 个商品、\(store.ledger.sales.count) 条流水。"
-        return "\(pending.fileName)\n\(incoming)\n\n\(current)\n导入会整体替换本机数据，且不能撤销，建议先导出一份当前数据留底。"
+        return "\(pending.fileName)\n\(incoming)\n\n\(current)\n导入会整体替换本机数据。覆盖前，当前数据会自动另存为「豌豆账本-导入前备份.json」。"
     }
 
     private func importFailureText(_ error: Error) -> String {
@@ -352,20 +325,4 @@ struct DataHealthView: View {
         return nsError.localizedDescription
     }
 
-}
-
-/// 导出用的文件包装
-struct JSONFile: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
-    var data: Data
-
-    init(data: Data) { self.data = data }
-
-    init(configuration: ReadConfiguration) throws {
-        data = configuration.file.regularFileContents ?? Data()
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
-    }
 }

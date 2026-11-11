@@ -110,9 +110,6 @@ final class AppStore {
             storageFailure = nil
             // 同一份 data 顺手抄到「文件」App 可见的文件夹，多一次写盘但不用重新编码
             BackupMirror.mirror(data)
-            // 配了服务器就顺手传一份。内部有 4 秒防抖，网络不通也只是记个失败，
-            // 绝不会反过来影响本机这次写入。
-            SyncEngine.shared.scheduleUpload(data)
         } catch {
             // 写入失败时不能假装成功：红条常驻，同时清掉刚才的成功提示
             storageFailure = "数据没能写入本机：\(error.localizedDescription)"
@@ -132,13 +129,6 @@ final class AppStore {
 
     // MARK: - 备份
 
-    func exportBackupData() throws -> (data: Data, fileName: String) {
-        // 导出前先落一次盘，保证导出的就是本机最新的那份
-        persist()
-        let data = try BackupCodec.encode(ledger)
-        return (data, BackupCodec.suggestedFileName())
-    }
-
     /// 只解析不落盘：先把文件内容读出来给界面看（有几件商品、几条流水），
     /// 用户确认后再调用 `applyImport` 覆盖，避免误点就把数据换掉。
     func prepareImport(from url: URL) throws -> Ledger {
@@ -149,25 +139,12 @@ final class AppStore {
         return try BackupCodec.decode(data)
     }
 
-    /// 把服务器上的账本落到本机。
-    ///
-    /// 和 `applyImport` 的区别是**不触发上传**：走 persist() 会把刚拉下来的内容
-    /// 原样再传一遍，白涨一版，还可能和另一台设备打架。
-    func adoptRemote(_ incoming: Ledger, version: Int) {
-        ledger = incoming
-        do {
-            let data = try BackupCodec.encode(ledger)
-            try data.write(to: ledgerURL, options: .atomic)
-            storageFailure = nil
-            BackupMirror.mirror(data)
-        } catch {
-            storageFailure = "同步下来的账本没能写入本机：\(error.localizedDescription)"
-        }
-        SyncSettings.shared.noteSynced(version: version)
-    }
-
     /// 用解析好的账本整体覆盖当前数据。
     func applyImport(_ incoming: Ledger) {
+        // 覆盖前先把现有数据单独留一份，误点了「导入并覆盖」也还能找回
+        if let current = try? BackupCodec.encode(ledger) {
+            BackupMirror.saveSideCopy(current)
+        }
         ledger = incoming
         persist()
         show("已导入 \(incoming.products.count) 个商品、\(incoming.sales.count) 条流水", kind: .success)

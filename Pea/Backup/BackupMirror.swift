@@ -30,7 +30,7 @@ final class BackupSettings {
 
     /// 每次改动后自动更新备份文件夹，默认开。
     ///
-    /// 写法跟 `SyncSettings` 一致：真正的值放 `stored*`，对外用计算属性。
+    /// 真正的值放 `stored*`，对外用计算属性：改一次就落一次 UserDefaults，
     /// `@Observable` 生成的存取器和 `didSet` 混用容易出岔子。
     var autoMirror: Bool {
         get { storedAutoMirror }
@@ -154,6 +154,8 @@ enum BackupMirror {
     static let latestFileName = "豌豆账本-最新.json"
     static let snapshotPrefix = "豌豆账本-"
     static let readmeName = "说明.txt"
+    /// 导入覆盖前自动留的那一份，永远不参与按天清理
+    static let sideCopyFileName = "豌豆账本-导入前备份.json"
     /// 按天留档，最多这么多份
     static let keepSnapshots = 14
 
@@ -180,6 +182,18 @@ enum BackupMirror {
             let text = "备份文件生成失败：\(error.localizedDescription)"
             BackupSettings.shared.noteFailure(text)
             return text
+        }
+    }
+
+    /// 导入覆盖前，把当前账本单独存一份。
+    /// 误点了「导入并覆盖」也能从「导入前备份.json」找回上一次的数据。
+    static func saveSideCopy(_ data: Data) {
+        let folder = internalFolder
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: folder.appendingPathComponent(sideCopyFileName), options: .atomic)
+        } catch {
+            BackupSettings.shared.noteFailure("覆盖前的那份没留成：\(error.localizedDescription)")
         }
     }
 
@@ -240,7 +254,10 @@ enum BackupMirror {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: folder.path) else { return }
         let snapshots = names
-            .filter { $0.hasPrefix(snapshotPrefix) && $0.hasSuffix(".json") && $0 != latestFileName }
+            .filter {
+                $0.hasPrefix(snapshotPrefix) && $0.hasSuffix(".json")
+                    && $0 != latestFileName && $0 != sideCopyFileName
+            }
             .sorted()
         guard snapshots.count > keepSnapshots else { return }
         for name in snapshots.dropLast(keepSnapshots) {
