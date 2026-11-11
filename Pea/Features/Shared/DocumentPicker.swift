@@ -41,6 +41,24 @@ enum BackupPicker {
         activeDelegate = nil
     }
 
+    /// 选一个文件夹（自动备份用）。
+    ///
+    /// `asCopy` 必须是 false：true 拿到的是副本，往副本里写等于写进临时目录，
+    /// 用户在「文件」里永远看不到，也留不住。
+    static func presentFolder(onPick: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
+        guard let host = topViewController() else {
+            onCancel()
+            return
+        }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        picker.allowsMultipleSelection = false
+
+        let delegate = PickerDelegate(onPick: onPick, onCancel: onCancel)
+        activeDelegate = delegate
+        picker.delegate = delegate
+        host.present(picker, animated: true)
+    }
+
     fileprivate static func topViewController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = scenes.first { $0.activationState == .foregroundActive }?.windows.first { $0.isKeyWindow }

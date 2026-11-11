@@ -68,6 +68,13 @@ final class AppStore {
         // 旧版本会在本机留最多 30 份快照，功能已经去掉，顺手清掉这些不再使用的文件。
         // 放在读账本之后，万一主文件读不出来也和这些旧快照无关了。
         try? FileManager.default.removeItem(at: base.appendingPathComponent("Snapshots", isDirectory: true))
+
+        // 启动时就抄一份：用户换了手机、或者手动删过「文件」里的备份，
+        // 打开 App 就能重新看到最新数据，不用等到下一次改动。
+        if !ledger.products.isEmpty || !ledger.sales.isEmpty,
+           let data = try? BackupCodec.encode(ledger) {
+            BackupMirror.mirror(data)
+        }
     }
 
     private static func defaultDirectory() -> URL {
@@ -101,6 +108,8 @@ final class AppStore {
             let data = try BackupCodec.encode(ledger)
             try data.write(to: ledgerURL, options: .atomic)
             storageFailure = nil
+            // 同一份 data 顺手抄到「文件」App 可见的文件夹，多一次写盘但不用重新编码
+            BackupMirror.mirror(data)
             // 配了服务器就顺手传一份。内部有 4 秒防抖，网络不通也只是记个失败，
             // 绝不会反过来影响本机这次写入。
             SyncEngine.shared.scheduleUpload(data)
@@ -150,6 +159,7 @@ final class AppStore {
             let data = try BackupCodec.encode(ledger)
             try data.write(to: ledgerURL, options: .atomic)
             storageFailure = nil
+            BackupMirror.mirror(data)
         } catch {
             storageFailure = "同步下来的账本没能写入本机：\(error.localizedDescription)"
         }

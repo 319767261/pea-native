@@ -11,6 +11,7 @@ private struct PendingBackup: Identifiable {
 
 struct DataHealthView: View {
     @Environment(AppStore.self) private var store
+    @State private var backup = BackupSettings.shared
     @State private var exportDocument: JSONFile?
     @State private var exportName = ""
     @State private var showExporter = false
@@ -20,8 +21,9 @@ struct DataHealthView: View {
         ScrollView {
             VStack(spacing: 12) {
                 storageCard
+                autoBackupCard
                 actionsCard
-                tipsCard
+                safetyCard
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -74,13 +76,120 @@ struct DataHealthView: View {
         }
     }
 
+    /// 这次新加的主角：自动把账本抄到「文件」App 能看见的文件夹。
+    private var autoBackupCard: some View {
+        PeaCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("自动备份到文件夹").font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    StatPill(text: backup.summaryText,
+                             tint: backup.autoMirror ? (backup.lastError == nil ? PeaTheme.success : PeaTheme.warning)
+                                                     : PeaTheme.muted)
+                }
+
+                Toggle(isOn: autoMirrorBinding) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("每次改动后自动更新备份").font(.system(size: 13))
+                        Text("保证文件夹里那份永远是最新的").font(.system(size: 11)).foregroundStyle(PeaTheme.muted)
+                    }
+                }
+                .tint(PeaTheme.primaryDark)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "folder")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(PeaTheme.primaryDark)
+                    Text("「文件」App › 我的 iPhone › 豌豆 › \(BackupMirror.folderTitle)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(PeaTheme.muted)
+                }
+
+                Text("\(backup.lastMirrorText) · 按天留存最近 \(BackupMirror.keepSnapshots) 天")
+                    .font(.system(size: 11))
+                    .foregroundStyle(PeaTheme.muted)
+
+                if let error = backup.lastError {
+                    Text(error)
+                        .font(.system(size: 11))
+                        .foregroundStyle(PeaTheme.danger)
+                        .lineSpacing(2)
+                }
+
+                HStack(spacing: 10) {
+                    Button {
+                        openInFilesApp()
+                    } label: {
+                        Label("在「文件」中查看", systemImage: "folder")
+                    }
+                    .buttonStyle(PeaSecondaryButtonStyle(fullWidth: false))
+
+                    Button {
+                        backupNow()
+                    } label: {
+                        Label("立即备份", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(PeaSecondaryButtonStyle(fullWidth: false))
+
+                    Spacer(minLength: 0)
+                }
+
+                Divider()
+
+                externalFolderSection
+            }
+        }
+    }
+
+    /// 真正能扛住「卸载重装」的那一份：放在 App 沙盒之外。
+    private var externalFolderSection: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("另外存一份到别处").font(.system(size: 13, weight: .semibold))
+
+            if let name = backup.folderName {
+                HStack(spacing: 8) {
+                    Image(systemName: "externaldrive.badge.checkmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(PeaTheme.success)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).font(.system(size: 13)).foregroundStyle(PeaTheme.ink).lineLimit(1)
+                        Text("在 App 外，卸载豌豆也不会丢").font(.system(size: 11)).foregroundStyle(PeaTheme.success)
+                    }
+                    Spacer(minLength: 6)
+                    Button("更换") { chooseFolder() }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(PeaTheme.primaryDark)
+                        .buttonStyle(.plain)
+                    Button("取消") {
+                        backup.clearFolder()
+                        store.show("已停止外部备份", kind: .info)
+                    }
+                    .font(.system(size: 12))
+                    .foregroundStyle(PeaTheme.muted)
+                    .buttonStyle(.plain)
+                }
+            } else {
+                Text("建议选 iCloud 云盘里新建的「豌豆备份」文件夹：换手机、卸载重装、甚至手机丢了，这份都还在。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(PeaTheme.muted)
+                    .lineSpacing(3)
+                Button {
+                    chooseFolder()
+                } label: {
+                    Label("选择文件夹", systemImage: "folder.badge.plus")
+                }
+                .buttonStyle(PeaSecondaryButtonStyle())
+            }
+        }
+    }
+
     private var actionsCard: some View {
         PeaCard {
             VStack(spacing: 10) {
                 Button {
                     exportBackup()
                 } label: {
-                    Label("导出备份", systemImage: "square.and.arrow.up")
+                    Label("导出备份到「文件」", systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(PeaPrimaryButtonStyle())
 
@@ -91,7 +200,7 @@ struct DataHealthView: View {
                 }
                 .buttonStyle(PeaSecondaryButtonStyle())
 
-                Text("导出的是 JSON 文件，存到「文件」或 iCloud 都能用；换手机时导入它即可完整恢复。")
+                Text("导出的是完整账本 JSON，可以发微信、存 iCloud、拷到电脑；换手机或重装后选它导入即可恢复。")
                     .font(.system(size: 11))
                     .foregroundStyle(PeaTheme.muted)
                     .multilineTextAlignment(.center)
@@ -99,19 +208,86 @@ struct DataHealthView: View {
         }
     }
 
-    private var tipsCard: some View {
+    /// 用户最担心的那句「私钥丢了怎么办」，在这里一次说清。
+    private var safetyCard: some View {
         PeaCard {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("什么时候该导出？").font(.system(size: 13, weight: .semibold))
-                Text("换手机、重装 App、盘点前各导一次。导出的文件是独立副本，删掉 App 也不会跟着消失，把它存进 iCloud 云盘或发给自己一份，换机后导入即可。")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("私钥丢了，数据还在吗？").font(.system(size: 13, weight: .semibold))
+                Text("在。账本存在这台手机里 App 自己的目录，跟签名用的证书、私钥没有关系。私钥丢了只是没法再签名安装新版本，已经装在手机上的 App 照常打开，数据一点不少。")
                     .font(.system(size: 11))
                     .foregroundStyle(PeaTheme.muted)
                     .lineSpacing(3)
+
+                Text("会让数据消失的只有这几种情况：")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(PeaTheme.ink)
+                    .padding(.top, 2)
+
+                bullet("卸载 App。同一个 Apple ID 重签可以直接覆盖安装、数据保留；换一个 Apple ID 重签，通常要先删掉旧 App，这一删数据就没了。")
+                bullet("换手机：旧手机上的数据不会自己跟过去，要导入备份。")
+                bullet("手机丢失、损坏、被抹掉。")
+
+                Text("所以最稳的做法是两件一起做：在下面选一个 iCloud 云盘文件夹作为外部备份位置（那份在 App 沙盒之外），再把「豌豆账本-最新.json」往电脑或 U 盘留一份。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(PeaTheme.muted)
+                    .lineSpacing(3)
+                    .padding(.top, 2)
             }
         }
     }
 
+    private func bullet(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 5) {
+            Text("·").font(.system(size: 11, weight: .bold)).foregroundStyle(PeaTheme.muted)
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundStyle(PeaTheme.muted)
+                .lineSpacing(2)
+        }
+    }
+
     // MARK: 动作
+
+    private var autoMirrorBinding: Binding<Bool> {
+        Binding(
+            get: { backup.autoMirror },
+            set: { newValue in
+                backup.autoMirror = newValue
+                // 刚打开开关就先写一份，别让用户等到下一次改动才看到文件
+                if newValue { _ = BackupMirror.backupNow(store.ledger) }
+            }
+        )
+    }
+
+    private func openInFilesApp() {
+        BackupMirror.openDocumentsInFilesApp { ok in
+            if !ok {
+                store.show("请手动打开「文件」App，进入「我的 iPhone › 豌豆」", kind: .info)
+            }
+        }
+    }
+
+    private func backupNow() {
+        if let error = BackupMirror.backupNow(store.ledger) {
+            store.show(error, kind: .failure)
+        } else {
+            store.show("已更新「文件」里的备份", kind: .success)
+        }
+    }
+
+    private func chooseFolder() {
+        BackupPicker.presentFolder(onPick: { url in
+            if let error = backup.setFolder(url) {
+                store.show(error, kind: .failure)
+                return
+            }
+            if let error = BackupMirror.backupNow(store.ledger) {
+                store.show(error, kind: .failure)
+            } else {
+                store.show("以后会自动备份到「\(url.lastPathComponent)」", kind: .success)
+            }
+        }, onCancel: {})
+    }
 
     private func openPicker() {
         BackupPicker.present(

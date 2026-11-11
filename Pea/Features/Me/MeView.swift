@@ -7,6 +7,7 @@ struct MeView: View {
     @State private var showingCategories = false
     @State private var showingAbout = false
     @State private var sync = SyncSettings.shared
+    @State private var backup = BackupSettings.shared
 
     var body: some View {
         NavigationStack {
@@ -28,7 +29,7 @@ struct MeView: View {
                             NavigationLink {
                                 DataHealthView()
                             } label: {
-                                rowLabel("数据健康", detail: "导出与导入", icon: "externaldrive.badge.checkmark", tint: PeaTheme.success)
+                                rowLabel("数据健康", detail: backup.summaryText, icon: "externaldrive.badge.checkmark", tint: PeaTheme.success)
                             }
                             .buttonStyle(.plain)
                             Divider().padding(.leading, 52)
@@ -125,7 +126,7 @@ struct MeView: View {
 
     /// 「我的」页那一行右侧的小字：没配就写未设置，配了就写状态
     private var syncDetail: String {
-        guard sync.isConfigured else { return "未设置" }
+        guard sync.isConfigured else { return "未启用 · 可选" }
         if sync.conflictVersion != nil { return "两边都改了" }
         if sync.lastError != nil { return "上次失败" }
         if sync.live { return "实时" }
