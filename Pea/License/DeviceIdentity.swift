@@ -13,15 +13,24 @@ import Foundation
 enum DeviceIdentity {
 
     private static let account = "device.uid"
+    private static let fallbackKey = "pea.device.uid.fallback"
 
     /// 12 位大写十六进制，显示时按 4-4-4 分组
     static let code: String = {
         if let saved = PeaKeychain.read(account), saved.count == 12 {
             return saved
         }
+        // 少数侧载环境里钥匙串写入会返回 -34018（缺 entitlement）。
+        // 退回 UserDefaults，至少同一次安装内标识稳定，不至于每次启动都变。
+        if let saved = UserDefaults.standard.string(forKey: fallbackKey), saved.count == 12 {
+            return saved
+        }
+
         let raw = UUID().uuidString.replacingOccurrences(of: "-", with: "").uppercased()
         let fresh = String(raw.prefix(12))
-        PeaKeychain.write(fresh, for: account)
+        if !PeaKeychain.write(fresh, for: account) {
+            UserDefaults.standard.set(fresh, forKey: fallbackKey)
+        }
         return fresh
     }()
 

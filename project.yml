@@ -35,8 +35,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wandou.pos
-        MARKETING_VERSION: "2.5.0"
-        CURRENT_PROJECT_VERSION: "25"
+        MARKETING_VERSION: "2.5.1"
+        CURRENT_PROJECT_VERSION: "26"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: 豌豆
         INFOPLIST_KEY_NSCameraUsageDescription: 用于扫描商品条码，快速开单与入库。

@@ -13,6 +13,7 @@ final class LicenseState {
 
     private enum Key {
         static let code = "license.code"
+        static let fallback = "pea.license.code.fallback"
     }
 
     private(set) var activated: Bool = false
@@ -30,7 +31,7 @@ final class LicenseState {
 
     /// 从 Keychain 读回并重新校验。启动、回到前台都可以调。
     func reload() {
-        guard let saved = PeaKeychain.read(Key.code) else {
+        guard let saved = storedCode() else {
             activated = false
             expiry = nil
             kind = nil
@@ -49,15 +50,14 @@ final class LicenseState {
             expiry = nil
             kind = nil
             lastError = error.localizedDescription
-            PeaKeychain.delete(Key.code)
+            clearStoredCode()
         }
     }
 
     /// 用户点了「激活」。失败时抛出，由界面显示原因。
     func activate(_ raw: String) throws {
         let ticket = try ActivationCode.verify(raw, device: DeviceIdentity.code)
-        let stored = ActivationCode.normalize(raw)
-        PeaKeychain.write(stored, for: Key.code)
+        storeCode(ActivationCode.normalize(raw))
         activated = true
         expiry = ticket.expiry
         kind = ticket.kind
@@ -66,10 +66,28 @@ final class LicenseState {
 
     /// 仅供调试或换机前解绑，正式界面不暴露
     func deactivate() {
-        PeaKeychain.delete(Key.code)
+        clearStoredCode()
         activated = false
         expiry = nil
         kind = nil
         lastError = nil
+    }
+
+    // MARK: - 存取
+
+    /// 优先钥匙串；少数侧载环境里钥匙串不可写（-34018），退回 UserDefaults。
+    /// 两边都写，读取时以钥匙串为准——这样卸载重装仍能靠钥匙串找回授权。
+    private func storedCode() -> String? {
+        PeaKeychain.read(Key.code) ?? UserDefaults.standard.string(forKey: Key.fallback)
+    }
+
+    private func storeCode(_ code: String) {
+        PeaKeychain.write(code, for: Key.code)
+        UserDefaults.standard.set(code, forKey: Key.fallback)
+    }
+
+    private func clearStoredCode() {
+        PeaKeychain.delete(Key.code)
+        UserDefaults.standard.removeObject(forKey: Key.fallback)
     }
 }
