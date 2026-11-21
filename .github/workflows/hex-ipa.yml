@@ -1,0 +1,111 @@
+name: Build Hex unsigned IPA
+
+# 把 anomalyco/hex 的 ios/ 原型编成未签名 ipa，供用户用 Sideloadly 自行重签。
+on:
+  push:
+    branches: [hex-ios-build]
+    paths:
+      - "hex-ios/**"
+      - ".github/workflows/hex-ipa.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 选择最新 Xcode
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          BEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "${BEST:-}" ]; then sudo xcode-select -s "$BEST"; fi
+          echo "使用：$(xcode-select -p)"
+          xcodebuild -version
+          echo "iOS SDK：$(xcrun --sdk iphoneos --show-sdk-version)"
+
+      - name: 安装 XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: 生成工程
+        working-directory: hex-ios
+        run: xcodegen generate
+
+      - name: 编译（不签名）
+        working-directory: hex-ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project HEXMobile.xcodeproj \
+            -scheme HEXMobile \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee build.log | tail -120
+
+      - name: 打包为 ipa
+        run: |
+          set -eux
+          APP_DIR=$(find hex-ios/build/Build/Products -maxdepth 3 -name "HEX.app" -type d | head -1)
+          test -n "$APP_DIR"
+          echo "APP: $APP_DIR"
+
+          rm -rf /tmp/pkg && mkdir -p /tmp/pkg/Payload
+          cp -R "$APP_DIR" /tmp/pkg/Payload/
+
+          # 先给 App 内的动态库/框架签名，再签两个扩展，最后签主 App。
+          # 用 ad-hoc（-）签名，把 entitlements 写进签名里，重签工具能读到；
+          # 真正安装时的证书由 Sideloadly 换成用户的。
+          if [ -d /tmp/pkg/Payload/HEX.app/Frameworks ]; then
+            find /tmp/pkg/Payload/HEX.app/Frameworks -name "*.framework" -maxdepth 2 -print0 \
+              | xargs -0 -I{} codesign --force --sign - --timestamp=none "{}" || true
+          fi
+          if [ -d /tmp/pkg/Payload/HEX.app/PlugIns ]; then
+            for ext in /tmp/pkg/Payload/HEX.app/PlugIns/*.appex; do
+              name=$(basename "$ext" .appex)
+              ent="hex-ios/${name}/${name}.entitlements"
+              if [ -f "$ent" ]; then
+                codesign --force --sign - --timestamp=none --entitlements "$ent" "$ext" || true
+              else
+                codesign --force --sign - --timestamp=none "$ext" || true
+              fi
+            done
+          fi
+          codesign --force --sign - --timestamp=none \
+            --entitlements hex-ios/HEXMobile/HEXMobile.entitlements \
+            /tmp/pkg/Payload/HEX.app || true
+
+          echo "--- 签名结果 ---"
+          codesign -dv --entitlements - /tmp/pkg/Payload/HEX.app 2>&1 | head -30 || true
+
+          cd /tmp/pkg
+          zip -qry "$GITHUB_WORKSPACE/Hex-unsigned.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/Hex-unsigned.ipa"
+          unzip -l "$GITHUB_WORKSPACE/Hex-unsigned.ipa" | head -20
+
+      - name: 上传 ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hex-ipa
+          path: Hex-unsigned.ipa
+          if-no-files-found: error
+
+      - name: 上传编译日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hex-build-log
+          path: hex-ios/build.log
+          if-no-files-found: ignore
