@@ -14,27 +14,27 @@ struct ReturnAppsSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("In the keyboard") {
+                Section("键盘内") {
                     ForEach(chosen) { app in
                         row(app)
                     }
                     .onMove { chosen.move(fromOffsets: $0, toOffset: $1) }
                 }
-                Section("More apps") {
+                Section("更多应用") {
                     ForEach(HostAppCatalog.all.filter { !chosen.contains($0) }) { app in
                         row(app)
                     }
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("Return apps")
+            .navigationTitle("返回的应用")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("取消") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
+                    Button("完成") {
                         onSave(chosen)
                         dismiss()
                     }

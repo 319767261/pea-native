@@ -33,9 +33,9 @@ actor ParakeetTranscriber: LocalTranscribing {
         var errorDescription: String? {
             switch self {
             case .notPrepared:
-                "Parakeet V2 is not ready."
+                "Parakeet V2 还没准备好。"
             case .emptyTranscript:
-                "Parakeet did not detect any speech."
+                "Parakeet 没有识别到说话内容。"
             }
         }
     }
@@ -76,11 +76,11 @@ actor ParakeetTranscriber: LocalTranscribing {
     private static func detail(for phase: DownloadPhase) -> String {
         switch phase {
         case .listing:
-            "Checking model files"
+            "正在检查模型文件"
         case .downloading(let completedFiles, let totalFiles):
-            "Downloading file \(min(completedFiles + 1, totalFiles)) of \(totalFiles)"
+            "正在下载第 \(min(completedFiles + 1, totalFiles))/ \(totalFiles) 个文件"
         case .compiling(let modelName):
-            "Compiling \(modelName)"
+            "正在编译 \(modelName)"
         }
     }
 

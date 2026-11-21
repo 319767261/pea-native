@@ -8,19 +8,19 @@ nonisolated enum DictationStyle: String, Codable, CaseIterable, Sendable {
 
     var label: String {
         switch self {
-        case .polished: "Polished"
-        case .casual: "Casual"
-        case .notes: "Notes"
-        case .verbatim: "Verbatim"
+        case .polished: "润色"
+        case .casual: "口语"
+        case .notes: "笔记"
+        case .verbatim: "原文"
         }
     }
 
     var shortHint: String {
         switch self {
-        case .polished: "Clean punctuation and filler trim"
-        case .casual: "Lowercase texting, no trailing period"
-        case .notes: "Spoken bullets and line breaks"
-        case .verbatim: "Exact words from the model"
+        case .polished: "规范标点，去掉口头语"
+        case .casual: "全小写聊天风，句末不加句号"
+        case .notes: "说出「项目符号」「换行」即生效"
+        case .verbatim: "保留模型的原始输出"
         }
     }
 

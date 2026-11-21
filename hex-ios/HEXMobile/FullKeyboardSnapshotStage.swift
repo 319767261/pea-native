@@ -29,7 +29,7 @@ struct FullKeyboardSnapshotStage: View {
 
     private var draft: String {
         switch state {
-        case "inserted": "Running 10 min late, should be home by 7:30. Start without me."
+        case "inserted": "晚十分钟，七点半前到家，你们先吃。"
         case "numbers": "Running 10 min late, home by 7:3"
         case "shift": "Running 10 min late. "
         default: "Running 10 min late, "

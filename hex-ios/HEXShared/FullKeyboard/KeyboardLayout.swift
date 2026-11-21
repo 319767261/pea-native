@@ -307,7 +307,7 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
             add(kind, row: 3, x: x, w: w, label: label)
             x += w + m.gap
         }
-        add(.space, row: 3, x: x, w: spaceW, label: "space")
+        add(.space, row: 3, x: x, w: spaceW, label: "空格")
         x += spaceW + m.gap
         for (kind, w, label) in trailing {
             add(kind, row: 3, x: x, w: w, label: label)

@@ -59,7 +59,7 @@ final class FullKeyboardView: UIView, UIInputViewAudioFeedback {
         var chip = UIButton.Configuration.plain()
         chip.image = UIImage(systemName: "arrow.uturn.backward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium))
         chip.imagePadding = 6
-        chip.title = "Undo dictation"
+        chip.title = "撤销听写"
         chip.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14)
         chip.background.cornerRadius = 17
         undoChip.configuration = chip
@@ -67,7 +67,7 @@ final class FullKeyboardView: UIView, UIInputViewAudioFeedback {
         undoChip.addTarget(self, action: #selector(undoDictation), for: .touchUpInside)
         strip.addSubview(undoChip)
 
-        globeButton.accessibilityLabel = "Next keyboard"
+        globeButton.accessibilityLabel = "切换键盘"
         globeButton.isAccessibilityElement = true
 
         hexKey.onHold = { [weak self] in self?.hexKeyHeld() }
@@ -276,7 +276,7 @@ final class FullKeyboardView: UIView, UIInputViewAudioFeedback {
         if !undoChip.isHidden {
             stripLabel.text = nil
         } else if !model.hasFullAccess {
-            stripLabel.text = "Allow Full Access to dictate with Hex"
+            stripLabel.text = "开启完全访问才能用 Hex 听写"
         } else if model.stagePhase == .failed, let message = model.statusMessage {
             stripLabel.text = message
         } else {

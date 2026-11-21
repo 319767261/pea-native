@@ -51,9 +51,9 @@ struct KeyboardSnapshotStage: View {
     private var composerText: String {
         switch scene {
         case "keyboard-warm":
-            "let's ship the iOS keyboard build tonight"
+            "今晚就把 iOS 键盘版发出去"
         case "keyboard-recording", "keyboard-transcribing":
-            "Sending over the TestFlight invite…"
+            "TestFlight 邀请马上发你…"
         default:
             "Message"
         }
@@ -223,7 +223,7 @@ struct HostedKeyboardConversationStage: View {
             // Thread bubbles
             VStack(spacing: 10) {
                 HStack {
-                    Text("When are we reviewing the updated iOS keyboard build?")
+                    Text("我们什么时候过一遍新版 iOS 键盘？")
                         .font(.system(size: 15))
                         .foregroundStyle(primaryInk)
                         .padding(.horizontal, 14)
@@ -234,7 +234,7 @@ struct HostedKeyboardConversationStage: View {
 
                 HStack {
                     Spacer(minLength: 56)
-                    Text("Testing the full-width Dot Scope bar right now.")
+                    Text("正在测试全宽的 Dot Scope 条。")
                         .font(.system(size: 15))
                         .foregroundStyle(Color.white)
                         .padding(.horizontal, 14)
@@ -243,7 +243,7 @@ struct HostedKeyboardConversationStage: View {
                 }
 
                 HStack {
-                    Text("Nice — send the time once it's ready.")
+                    Text("好，定好时间发我。")
                         .font(.system(size: 15))
                         .foregroundStyle(primaryInk)
                         .padding(.horizontal, 14)

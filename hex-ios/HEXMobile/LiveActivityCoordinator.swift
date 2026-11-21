@@ -10,7 +10,7 @@ final class LiveActivityCoordinator {
         let state = HexDictationActivityAttributes.ContentState(
             stage: .recording,
             startedAt: startedAt,
-            subtitle: "Recording on this iPhone"
+            subtitle: "正在此 iPhone 上录音"
         )
         if let id = currentActivityID {
             Task.detached {
@@ -34,7 +34,7 @@ final class LiveActivityCoordinator {
         let state = HexDictationActivityAttributes.ContentState(
             stage: .transcribing,
             startedAt: startedAt,
-            subtitle: "Transcribing locally…"
+            subtitle: "正在本地转写…"
         )
         Task.detached {
             await Self.updateActivity(id: id, state: state, staleDate: Date().addingTimeInterval(30))
@@ -47,7 +47,7 @@ final class LiveActivityCoordinator {
         let state = HexDictationActivityAttributes.ContentState(
             stage: .copied,
             startedAt: Date(),
-            subtitle: "Copied to clipboard"
+            subtitle: "已复制到剪贴板"
         )
         Task.detached {
             await Self.endActivity(
@@ -97,7 +97,7 @@ final class LiveActivityCoordinator {
         let state = HexDictationActivityAttributes.ContentState(
             stage: .copied,
             startedAt: Date(),
-            subtitle: "Done"
+            subtitle: "完成"
         )
         for activity in Activity<HexDictationActivityAttributes>.activities where id == nil || activity.id == id {
             await activity.end(

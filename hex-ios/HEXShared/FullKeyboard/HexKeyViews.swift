@@ -29,7 +29,7 @@ final class HexKeyControl: UIControl {
         accessibilityTraits = .button
         updateAccessibility()
         accessibilityCustomActions = [
-            UIAccessibilityCustomAction(name: "Dictation styles") { [weak self] _ in
+            UIAccessibilityCustomAction(name: "听写风格") { [weak self] _ in
                 guard let self else { return false }
                 self.onMenuOpen?(CGPoint(x: self.bounds.midX, y: self.bounds.midY))
                 return true
@@ -45,8 +45,8 @@ final class HexKeyControl: UIControl {
     }
 
     private func updateAccessibility() {
-        accessibilityLabel = isWarm ? "Dictate with Hex" : "Open Hex to dictate"
-        accessibilityHint = "Hold to dictate, hold and slide for styles"
+        accessibilityLabel = isWarm ? "用 Hex 听写" : "打开 Hex 开始听写"
+        accessibilityHint = "按住说话，按住上滑换风格"
     }
 
     override func accessibilityActivate() -> Bool {
@@ -160,7 +160,7 @@ final class HexKeyRecordingPanel: UIView {
         styleButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .medium)
         styleButton.semanticContentAttribute = .forceRightToLeft
         styleButton.addTarget(self, action: #selector(cycleStyle), for: .touchUpInside)
-        styleButton.accessibilityHint = "Changes the dictation style"
+        styleButton.accessibilityHint = "切换听写风格"
 
         well.layer.cornerRadius = 22
         well.layer.cornerCurve = .continuous
@@ -168,11 +168,11 @@ final class HexKeyRecordingPanel: UIView {
         well.addSubview(scope)
 
         cancelButton.symbol = "xmark"
-        cancelButton.accessibilityLabel = "Cancel dictation"
+        cancelButton.accessibilityLabel = "取消听写"
         cancelButton.addTarget(self, action: #selector(cancel), for: .touchUpInside)
-        doneButton.title = "Done"
+        doneButton.title = "完成"
         doneButton.isPrimary = true
-        doneButton.accessibilityLabel = "Done"
+        doneButton.accessibilityLabel = "完成"
         doneButton.addTarget(self, action: #selector(done), for: .touchUpInside)
 
         for view in [dot, clockLabel, styleButton, well, cancelButton, doneButton] {
@@ -188,9 +188,9 @@ final class HexKeyRecordingPanel: UIView {
         isTranscribing = phase == .processing
         scope.phase = phase
         dot.isHidden = isTranscribing
-        clockLabel.text = isTranscribing ? "Transcribing" : clock
+        clockLabel.text = isTranscribing ? "正在转写" : clock
         clockLabel.textColor = isTranscribing ? palette.textMuted : palette.textBase
-        doneButton.title = isTranscribing ? "Inserting…" : "Done"
+        doneButton.title = isTranscribing ? "正在插入…" : "完成"
         doneButton.isPrimary = !isTranscribing
         doneButton.isEnabled = !isTranscribing
         let config = UIImage.SymbolConfiguration(pointSize: 9, weight: .semibold)
@@ -200,7 +200,7 @@ final class HexKeyRecordingPanel: UIView {
             for: .normal
         )
         styleButton.setTitle(style.label + " ", for: .normal)
-        styleButton.accessibilityLabel = "Style: \(style.label)"
+        styleButton.accessibilityLabel = "风格：\(style.label)"
         setNeedsLayout()
     }
 
@@ -298,7 +298,7 @@ final class PanelKeyButton: UIControl {
     }
 }
 
-/// Holding the Hex key: dictation styles, then "Return to" for the app Hex goes back to.
+/// Holding the Hex key: dictation styles, then "返回应用" for the app Hex goes back to.
 @MainActor
 final class HexStyleMenuView: UIView {
     enum Page { case styles, returnApps }
@@ -380,12 +380,12 @@ final class HexStyleMenuView: UIView {
                     self?.onStyle?(option)
                 })
             }
-            let appName = HostAppCatalog.app(for: returnAppID)?.name ?? "None"
-            rows.append(makeRow(title: "Return to", detail: appName, chevron: true, selected: false) { [weak self] in
+            let appName = HostAppCatalog.app(for: returnAppID)?.name ?? "无"
+            rows.append(makeRow(title: "返回应用", detail: appName, chevron: true, selected: false) { [weak self] in
                 self?.show(page: .returnApps)
             })
         case .returnApps:
-            rows.append(makeRow(title: "None", selected: returnAppID == nil) { [weak self] in
+            rows.append(makeRow(title: "无", selected: returnAppID == nil) { [weak self] in
                 self?.onReturnApp?(nil)
             })
             var apps = HostAppCatalog.quickChips

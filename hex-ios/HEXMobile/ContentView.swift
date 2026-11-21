@@ -227,7 +227,7 @@ struct ContentView: View {
                     .background(Color.white.opacity(0.07), in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("End warm microphone session")
+                .accessibilityLabel("结束麦克风保温")
                 .hexTrayReveal(showWarmPill, reduceMotion: reduceMotion, offsetY: 2)
             }
         }
@@ -283,7 +283,7 @@ struct ContentView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Cancel")
+                .accessibilityLabel("取消")
                 .hexControlReveal(
                     showRecordingControls,
                     reduceMotion: reduceMotion,
@@ -299,7 +299,7 @@ struct ContentView: View {
                         dictation.finishRecording()
                     }
                 } label: {
-                    Text("Done")
+                    Text("完成")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(HexTheme.textBase)
                         .frame(width: Self.stageDoneWidth, height: Self.stageControlHeight)
@@ -319,7 +319,7 @@ struct ContentView: View {
             .padding(.horizontal, Self.stageInset)
 
             HStack(spacing: 12) {
-                Text("Preparing model…")
+                Text("正在准备模型…")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(HexTheme.textMuted)
                 ProgressView(value: dictation.modelPreparation.fractionCompleted)
@@ -328,7 +328,7 @@ struct ContentView: View {
             .padding(.horizontal, 18)
             .hexControlReveal(showPreparing, reduceMotion: reduceMotion, scale: 0.96, blur: 2.0)
 
-            Text("Allow microphone access…")
+            Text("正在请求麦克风权限…")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(HexTheme.textMuted)
                 .hexControlReveal(showPermission, reduceMotion: reduceMotion, scale: 0.96, blur: 2.0)
@@ -380,7 +380,7 @@ struct ContentView: View {
             HStack(spacing: 6) {
                 Spacer()
 
-                Button(dictation.copied ? "Copied" : "Copy") {
+                Button(dictation.copied ? "已复制" : "复制") {
                     dictation.copyTranscript()
                 }
                 .font(.system(size: 13, weight: .medium))
@@ -389,7 +389,7 @@ struct ContentView: View {
                 .frame(height: 28)
                 .background(Color.white.opacity(0.09), in: Capsule())
 
-                Button("Clear") {
+                Button("清空") {
                     withAnimation(HexMotion.settleAnimation(reduceMotion: reduceMotion)) {
                         dictation.clearTranscript()
                     }
@@ -412,7 +412,7 @@ struct ContentView: View {
     private var settingsCard: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                rowTitle("Keep mic warm")
+                rowTitle("保持麦克风预热")
                 Spacer(minLength: 8)
                 compactSegments(
                     items: WarmSessionDuration.allCases,
@@ -431,7 +431,7 @@ struct ContentView: View {
             rowDivider
 
             HStack(spacing: 12) {
-                rowTitle("Style")
+                rowTitle("听写风格")
                 Spacer(minLength: 8)
                 Menu {
                     ForEach(DictationStyle.allCases, id: \.self) { candidate in
@@ -455,16 +455,16 @@ struct ContentView: View {
             rowDivider
 
             HStack(spacing: 12) {
-                rowTitle("Return to")
+                rowTitle("返回应用")
                 Spacer(minLength: 8)
                 Menu {
                     Button {
                         dictation.setReturnAppID(nil)
                     } label: {
                         if dictation.returnAppID == nil {
-                            Label("Swipe back", systemImage: "checkmark")
+                            Label("滑动返回", systemImage: "checkmark")
                         } else {
-                            Text("Swipe back")
+                            Text("滑动返回")
                         }
                     }
 
@@ -484,9 +484,9 @@ struct ContentView: View {
 
                     Divider()
 
-                    Button("Edit apps…") { showReturnAppsEditor = true }
+                    Button("编辑应用…") { showReturnAppsEditor = true }
                 } label: {
-                    menuValueLabel(dictation.selectedReturnApp?.name ?? "Swipe back")
+                    menuValueLabel(dictation.selectedReturnApp?.name ?? "滑动返回")
                 }
             }
             .sheet(isPresented: $showReturnAppsEditor) {
@@ -506,7 +506,7 @@ struct ContentView: View {
                     set: { dictation.setAllowBluetoothMic($0) }
                 )
             ) {
-                rowTitle("Bluetooth microphone")
+                rowTitle("蓝牙麦克风")
             }
             .tint(HexTheme.success)
             .padding(.horizontal, 16)
@@ -520,7 +520,7 @@ struct ContentView: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    rowTitle("Keyboard settings")
+                    rowTitle("键盘设置")
                     Spacer()
                     Image(systemName: "arrow.up.right")
                         .font(.system(size: 13, weight: .medium))
@@ -539,7 +539,7 @@ struct ContentView: View {
     }
 
     private var practiceField: some View {
-        TextField("Test keyboard…", text: $practiceText, axis: .vertical)
+        TextField("在这里试打字…", text: $practiceText, axis: .vertical)
             .font(.system(size: 15))
             .foregroundStyle(HexTheme.textBase)
             .focused($practiceFocused)
@@ -610,7 +610,7 @@ struct ContentView: View {
 
                         Spacer()
 
-                        Button("Settings") {
+                        Button("设置") {
                             openedFromKeyboard = false
                         }
                         .font(.system(size: 13, weight: .medium))
@@ -672,7 +672,7 @@ struct ContentView: View {
                                             .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
-                                    .accessibilityLabel("Cancel")
+                                    .accessibilityLabel("取消")
                                     .hexControlReveal(
                                         showRecordingControls,
                                         reduceMotion: reduceMotion,
@@ -688,7 +688,7 @@ struct ContentView: View {
                                             dictation.finishRecording()
                                         }
                                     } label: {
-                                        Text("Done")
+                                        Text("完成")
                                             .font(.system(size: 15, weight: .semibold))
                                             .foregroundStyle(HexTheme.textBase)
                                             .frame(width: handoffDoneWidth, height: handoffControlHeight)
@@ -718,7 +718,7 @@ struct ContentView: View {
                                     .frame(maxWidth: 200)
                                     .hexControlReveal(showPreparing, reduceMotion: reduceMotion, scale: 0.96, blur: 2.0)
 
-                                Button("Try again") {
+                                Button("重试") {
                                     withAnimation(HexMotion.stageAnimation(reduceMotion: reduceMotion)) {
                                         dictation.prepareModel()
                                     }
@@ -777,7 +777,7 @@ struct ContentView: View {
                 // above bottom edge, aligned dead-on the iOS Home Indicator pill across the full screen width).
                 if hasHomeIndicator {
                     VStack(spacing: 3) {
-                        Text("Swipe bar to return")
+                        Text("上滑返回原应用")
                             .font(.system(size: 11.5, weight: .medium))
                             .tracking(0.1)
                             .foregroundStyle(HexTheme.textFaint)
@@ -881,9 +881,9 @@ struct ContentView: View {
     private var primaryActionLabel: String {
         switch dictation.phase {
         case .modelRequired, .failed:
-            "Set up"
+            "去设置"
         default:
-            "Dictate"
+            "开始听写"
         }
     }
 
@@ -907,13 +907,13 @@ struct ContentView: View {
         case .failed(let message):
             return message
         case .requestingPermission:
-            return "Allow microphone access"
+            return "允许麦克风权限"
         case .preparingModel:
-            return "Preparing model…"
+            return "正在准备模型…"
         case .transcribing:
-            return "Transcribing…"
+            return "正在转写…"
         case .ready where dictation.keyboardSessionEnabled:
-            return "Ready"
+            return "就绪"
         default:
             return nil
         }

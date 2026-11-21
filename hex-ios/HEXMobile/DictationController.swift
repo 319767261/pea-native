@@ -131,11 +131,11 @@ final class DictationController {
     private(set) var allowBluetoothMic: Bool
     private(set) var autoReturnState: AutoReturnState = .idle
     private(set) var handoffNotice: String?
-    private(set) var engineName = "Local speech"
+    private(set) var engineName = "本地语音"
     private(set) var transcriptionLanguage = "English"
     private(set) var modelPreparation = ModelPreparationProgress(
         fractionCompleted: 0,
-        detail: "Checking model files"
+        detail: "正在检查模型文件"
     )
 
     init(
@@ -192,7 +192,7 @@ final class DictationController {
                 Task { [weak self] in
                     guard let self else { return }
                     if await AppleSpeechTranscriber.preferredLocale() != nil {
-                        self.engineName = "Apple Speech"
+                        self.engineName = "Apple 语音"
                         self.prepareModel()
                     } else {
                         self.engineName = "Parakeet V2"
@@ -213,17 +213,17 @@ final class DictationController {
     var primaryTitle: String {
         switch phase {
         case .modelRequired, .failed:
-            "Prepare \(engineName)"
+            "准备 \(engineName)"
         case .preparingModel:
-            "Preparing \(engineName)"
+            "正在准备 \(engineName)"
         case .ready:
-            "Start dictation"
+            "开始听写"
         case .requestingPermission:
-            "Checking microphone"
+            "正在检查麦克风"
         case .recording:
             "Finish"
         case .transcribing:
-            "Transcribing…"
+            "正在转写…"
         }
     }
 
@@ -414,7 +414,7 @@ final class DictationController {
 
         let currentTime = now()
         if request.isHandoffExpired(at: currentTime) {
-            handoffNotice = "Timed out"
+            handoffNotice = "已超时"
             pendingHandoff = PendingKeyboardHandoff(
                 jobID: nil,
                 style: style,
@@ -465,7 +465,7 @@ final class DictationController {
         guard let handoff = pendingHandoff else { return }
 
         if now() - handoff.requestedAt > KeyboardLaunchRequest.handoffWindow {
-            handoffNotice = "Timed out"
+            handoffNotice = "已超时"
             pendingHandoff = PendingKeyboardHandoff(
                 jobID: nil,
                 style: handoff.style,
@@ -511,7 +511,7 @@ final class DictationController {
                     attemptAutoReturnOnStart: handoff?.attemptAutoReturn ?? false
                 )
             } else {
-                handoffNotice = "Timed out"
+                handoffNotice = "已超时"
                 autoReturnState = .swipeFallback
             }
             return
@@ -530,7 +530,7 @@ final class DictationController {
                     )
                     return
                 } else {
-                    handoffNotice = "Timed out"
+                    handoffNotice = "已超时"
                 }
             }
             maybeAutoReturnAfterActivation(allowed: handoff?.attemptAutoReturn ?? false)
@@ -546,7 +546,7 @@ final class DictationController {
             let granted = await audio.requestPermission()
             guard self.jobGeneration == requestGen else { return }
             guard granted else {
-                phase = .failed("Microphone access is off. Allow it in Settings to dictate.")
+                phase = .failed("麦克风权限已关闭，请到设置里允许后再听写。")
                 publishKeyboardSnapshot()
                 return
             }
@@ -568,7 +568,7 @@ final class DictationController {
             }
 
             if let jobID = handoff?.jobID, !jobID.isEmpty {
-                self.handoffNotice = "Timed out"
+                self.handoffNotice = "已超时"
             }
 
             do {
@@ -643,7 +643,7 @@ final class DictationController {
         copied = false
         modelPreparation = ModelPreparationProgress(
             fractionCompleted: 0,
-            detail: "Checking model files"
+            detail: "正在检查模型文件"
         )
 
         Task {
@@ -721,7 +721,7 @@ final class DictationController {
             guard self.jobGeneration == captureGeneration else { return }
             guard granted else {
                 activeKeyboardJobID = nil
-                let message = "Microphone access is off. Allow it in Settings."
+                let message = "麦克风权限已关闭，请到设置里允许。"
                 keyboardMessage = keyboardJobID == nil ? nil : message
                 phase = .failed(message)
                 publishKeyboardSnapshot()
@@ -969,7 +969,7 @@ final class DictationController {
                     }
                     self.keyboardSessionRemaining = remaining
 
-                    // Verify the keepalive engine is genuinely alive so we never publish a stuck "Ready".
+                    // Verify the keepalive engine is genuinely alive so we never publish a stuck "就绪".
                     if self.phase == .ready && !self.audio.isKeepaliveRunning && !self.suspendedWarmSessionOnInterruption {
                         do {
                             try self.audio.startKeepalive(allowBluetooth: self.allowBluetoothMic)
@@ -1106,7 +1106,7 @@ final class DictationController {
                 self.finishRecording()
             } else {
                 self.cancelCurrentJob()
-                self.phase = .failed("Recording stopped unexpectedly.")
+                self.phase = .failed("录音意外中断。")
                 self.publishKeyboardSnapshot()
             }
         }
@@ -1261,7 +1261,7 @@ final class DictationController {
             return false
         }
         let scene = args[flagIndex + 1]
-        controller.engineName = "Apple Speech"
+        controller.engineName = "Apple 语音"
         controller.transcriptionLanguage = "English"
         controller.keyboardBridge.setModelInstalled(true)
         controller.isModelReady = true
@@ -1276,7 +1276,7 @@ final class DictationController {
             controller.phase = .ready
             controller.warmDuration = .off
             controller.keyboardSessionEnabled = false
-            controller.transcript = "Meet at ten on Thursday and bring the updated design notes."
+            controller.transcript = "周四十点见，带上更新后的设计稿。"
 
         case "warm":
             controller.phase = .ready
@@ -1285,7 +1285,7 @@ final class DictationController {
             controller.keyboardSessionRemaining = 14 * 60 + 42
             controller.keyboardSessionExpiresAt = Date().timeIntervalSince1970 + 14 * 60 + 42
             controller.setReturnAppID("messages")
-            controller.transcript = "Meet at ten on Thursday and bring the updated design notes."
+            controller.transcript = "周四十点见，带上更新后的设计稿。"
 
         case "recording":
             controller.phase = .recording
@@ -1469,7 +1469,7 @@ final class DictationController {
                                 expiresAt: t + 14 * 60 + 54,
                                 resultID: freshResultID,
                                 resultExpiresAt: boot + 30,
-                                transcript: "See you at ten."
+                                transcript: "十点见。"
                             )
                         )
                     }

@@ -57,7 +57,7 @@ private struct LockScreenBanner: View {
                     .foregroundStyle(HexTheme.success)
                     .frame(width: 28, height: 28)
                     .background(HexTheme.layer02, in: Circle())
-                Text("Copied")
+                Text("已复制")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(HexTheme.textBase)
             } else {
@@ -88,10 +88,10 @@ private struct LockScreenBanner: View {
                             .background(HexTheme.layer02, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Cancel")
+                    .accessibilityLabel("取消")
 
                     Button(intent: StopHexDictationIntent()) {
-                        Text("Done")
+                        Text("完成")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(HexTheme.textContrast)
                             .padding(.horizontal, 14)
@@ -99,7 +99,7 @@ private struct LockScreenBanner: View {
                             .background(HexTheme.bgContrast, in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Finish dictation")
+                    .accessibilityLabel("结束听写")
                 }
             }
         }

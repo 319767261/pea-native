@@ -252,7 +252,7 @@ final class KeyboardViewController: UIInputViewController {
         case .send: "Send"
         case .search: "Search"
         case .go: "Go"
-        case .done: "Done"
+        case .done: "完成"
         default: "Return"
         }
         if viewModel.returnKeyLabel != nextReturn {

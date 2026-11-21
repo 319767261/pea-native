@@ -9,11 +9,11 @@ struct HexDictationControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind) {
             ControlWidgetButton(action: ToggleHexControlIntent()) {
-                Label("Dictate", systemImage: "mic.fill")
+                Label("开始听写", systemImage: "mic.fill")
                 Text("Hex")
             }
         }
-        .displayName("Dictate with Hex")
-        .description("Starts or finishes on-device dictation and copies the text.")
+        .displayName("用 Hex 听写")
+        .description("开始或结束本机听写，并把文字复制到剪贴板。")
     }
 }

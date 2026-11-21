@@ -96,16 +96,16 @@ actor AppleSpeechTranscriber: LocalTranscribing {
         var errorDescription: String? {
             switch self {
             case .authorizationDenied:
-                "Speech Recognition access is required to use Apple Speech."
+                "使用 Apple 语音需要「语音识别」权限。"
             case .emptyTranscript:
-                "Apple Speech did not detect any speech."
+                "Apple 语音没有识别到说话内容。"
             case .unavailable:
-                "Apple Speech is not available for your preferred languages on this iPhone."
+                "这个 iPhone 上，Apple 语音不支持你的首选语言。"
             }
         }
     }
 
-    nonisolated let displayName = "Apple Speech"
+    nonisolated let displayName = "Apple 语音"
 
     private let requestedLocale: Locale
 
@@ -174,7 +174,7 @@ actor AppleSpeechTranscriber: LocalTranscribing {
                         progressHandler(
                             ModelPreparationProgress(
                                 fractionCompleted: min(0.85, progress.fractionCompleted * 0.85),
-                                detail: "Downloading Apple \(Self.displayName(for: locale)) speech"
+                                detail: "正在下载 Apple \(Self.displayName(for: locale)) 语音"
                             )
                         )
                         try? await Task.sleep(for: .milliseconds(100))
@@ -189,7 +189,7 @@ actor AppleSpeechTranscriber: LocalTranscribing {
             progressHandler(
                 ModelPreparationProgress(
                     fractionCompleted: 0.9,
-                    detail: "Preheating Apple Speech"
+                    detail: "正在预热 Apple 语音"
                 )
             )
 
@@ -202,7 +202,7 @@ actor AppleSpeechTranscriber: LocalTranscribing {
             progressHandler(
                 ModelPreparationProgress(
                     fractionCompleted: 1,
-                    detail: "Apple Speech ready"
+                    detail: "Apple 语音已就绪"
                 )
             )
         } catch {

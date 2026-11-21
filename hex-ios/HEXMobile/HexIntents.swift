@@ -5,9 +5,9 @@ import Foundation
 /// Conforms to `AudioRecordingIntent` + `LiveActivityIntent` so iOS permits
 /// starting or stopping background microphone dictation with a Live Activity.
 nonisolated struct DictateWithHexIntent: AudioRecordingIntent, LiveActivityIntent {
-    static let title: LocalizedStringResource = "Dictate with Hex"
+    static let title: LocalizedStringResource = "用 Hex 听写"
     static let description = IntentDescription(
-        "Starts recording on first press, then transcribes locally and copies to the clipboard on second press."
+        "第一次按下开始录音，再按一次在本地转写并复制到剪贴板。"
     )
 
     init() {}
@@ -19,9 +19,9 @@ nonisolated struct DictateWithHexIntent: AudioRecordingIntent, LiveActivityInten
 }
 
 nonisolated struct WarmHexKeyboardIntent: AppIntent {
-    static let title: LocalizedStringResource = "Warm Hex Keyboard"
+    static let title: LocalizedStringResource = "Hex 键盘保温"
     static let description = IntentDescription(
-        "Starts Hex's warm microphone session so the keyboard can dictate without switching apps."
+        "让 Hex 保持麦克风预热，键盘听写时不用来回切 App。"
     )
     @available(iOS 26.0, *)
     static let supportedModes: IntentModes = .foreground
@@ -39,19 +39,19 @@ nonisolated struct HexShortcutsProvider: AppShortcutsProvider {
         AppShortcut(
             intent: DictateWithHexIntent(),
             phrases: [
-                "Dictate with \(.applicationName)",
-                "Start \(.applicationName) dictation",
+                "用 \(.applicationName) 听写",
+                "在 \(.applicationName) 里开始听写",
             ],
-            shortTitle: "Dictate",
+            shortTitle: "开始听写",
             systemImageName: "mic.fill"
         )
         AppShortcut(
             intent: WarmHexKeyboardIntent(),
             phrases: [
-                "Warm \(.applicationName) keyboard",
-                "Start \(.applicationName) session",
+                "\(.applicationName) 键盘保温",
+                "开始 \(.applicationName) 会话",
             ],
-            shortTitle: "Warm keyboard",
+            shortTitle: "键盘保温",
             systemImageName: "keyboard"
         )
     }

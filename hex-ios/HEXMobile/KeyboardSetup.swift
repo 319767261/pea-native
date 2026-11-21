@@ -66,35 +66,35 @@ struct KeyboardSetupCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Keyboard setup")
+            Text("键盘设置")
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(HexTheme.textBase)
 
             VStack(spacing: 0) {
                 row(
-                    title: "Hex Keyboard",
+                    title: "Hex 键盘",
                     status: keyboardStatus,
                     done: monitor.keyboardAdded == true
                 )
                 divider
                 row(
-                    title: "Allow Full Access",
-                    status: monitor.fullAccessOn ? "On" : "Off",
+                    title: "允许完全访问",
+                    status: monitor.fullAccessOn ? "On" : "关闭",
                     done: monitor.fullAccessOn
                 )
                 divider
                 row(
-                    title: "Microphone",
+                    title: "麦克风",
                     status: microphoneStatus,
                     done: monitor.microphone == .granted
                 ) {
                     if monitor.microphone == .undetermined {
-                        smallButton("Allow") { monitor.requestMicrophone() }
+                        smallButton("允许") { monitor.requestMicrophone() }
                     }
                 }
                 divider
                 row(
-                    title: "Speech model",
+                    title: "语音模型",
                     status: modelStatus,
                     done: dictation.isModelReady
                 )
@@ -109,7 +109,7 @@ struct KeyboardSetupCard: View {
                     HStack(spacing: 7) {
                         Image(systemName: "gearshape.fill")
                             .font(.system(size: 13, weight: .medium))
-                        Text("Open Settings")
+                        Text("打开设置")
                             .font(.system(size: 15, weight: .medium))
                     }
                     .foregroundStyle(HexTheme.textBase)
@@ -125,17 +125,17 @@ struct KeyboardSetupCard: View {
 
     private var keyboardStatus: String {
         switch monitor.keyboardAdded {
-        case true?: "Added"
-        case false?: "Not added"
-        case nil: "Not verified"
+        case true?: "已添加"
+        case false?: "未添加"
+        case nil: "未验证"
         }
     }
 
     private var microphoneStatus: String {
         switch monitor.microphone {
-        case .granted: "Allowed"
-        case .denied: "Off"
-        default: "Required"
+        case .granted: "已允许"
+        case .denied: "关闭"
+        default: "需要"
         }
     }
 
@@ -147,9 +147,9 @@ struct KeyboardSetupCard: View {
         case .preparingModel:
             return "\(Int(dictation.modelPreparation.fractionCompleted * 100))%"
         case .failed:
-            return "Failed"
+            return "失败"
         default:
-            return "Preparing"
+            return "准备中"
         }
     }
 

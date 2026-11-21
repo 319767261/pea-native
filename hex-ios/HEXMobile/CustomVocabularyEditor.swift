@@ -33,7 +33,7 @@ struct CustomVocabularyEditor: View {
                             .background(HexTheme.layer02, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Remove \(term)")
+                    .accessibilityLabel("移除 \(term)")
                 }
                 .padding(.leading, 12)
                 .padding(.trailing, 6)
@@ -47,7 +47,7 @@ struct CustomVocabularyEditor: View {
                 )
             }
 
-            TextField("Add a word or phrase", text: $draft)
+            TextField("添加单词或短语", text: $draft)
                 .font(.system(size: 14))
                 .foregroundStyle(HexTheme.textBase)
                 .textInputAutocapitalization(.never)
@@ -70,7 +70,7 @@ struct CustomVocabularyEditor: View {
                 .opacity(isAtLimit ? 0.5 : 1)
 
             if isAtLimit {
-                Text("Up to 100 terms")
+                Text("最多 100 条")
                     .font(.system(size: 12))
                     .foregroundStyle(HexTheme.textMuted)
             }
@@ -83,9 +83,9 @@ struct CustomVocabularyEditor: View {
             }
 
             Text(
-                "Hex fixes the spelling of listed words when it hears them. "
-                    + "It can't teach the speech engine new sounds, so a word heard "
-                    + "as something different stays as it is."
+                "听到词表里的词时，Hex 会按你写的拼法输出。"
+                    + "但它没法教语音引擎新的发音，所以听成别的音的词"
+                    + "仍会保持原样。"
             )
             .font(.system(size: 12))
             .foregroundStyle(HexTheme.textMuted)
@@ -102,19 +102,19 @@ struct CustomVocabularyEditor: View {
         guard !candidate.isEmpty else { return }
 
         guard candidate.count <= CustomVocabularySettings.maxTermLength else {
-            notice = "Too long"
+            notice = "太长了"
             return
         }
         let key = VocabularySpelling.normalizedKey(candidate)
         guard key.count >= 2 else {
-            notice = "Needs at least two letters or digits"
+            notice = "至少需要两个字母或数字"
             return
         }
         let isDuplicate = terms.contains {
             VocabularySpelling.normalizedKey($0) == key
         }
         guard !isDuplicate else {
-            notice = "Already in the list"
+            notice = "列表里已经有了"
             return
         }
 

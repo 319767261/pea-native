@@ -10,17 +10,17 @@ struct ExperimentsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Experiments")
+            Text("实验功能")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(HexTheme.textMuted)
                 .padding(.leading, 16)
 
             Toggle(isOn: $fullKeyboard) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Full keyboard")
+                    Text("全键盘")
                         .font(.system(size: 15, weight: .regular))
                         .foregroundStyle(HexTheme.textBase)
-                    Text("Type with Hex, with a Hex key to dictate")
+                    Text("用 Hex 打字，Hex 键直接听写")
                         .font(.system(size: 12))
                         .foregroundStyle(HexTheme.textMuted)
                 }
@@ -38,10 +38,10 @@ struct ExperimentsCard: View {
 
             Toggle(isOn: $appleIntelligenceCleanup) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Clean up with Apple Intelligence")
+                    Text("用 Apple 智能整理")
                         .font(.system(size: 15, weight: .regular))
                         .foregroundStyle(HexTheme.textBase)
-                    Text("Fix misheard words and spoken corrections on device")
+                    Text("在设备上修正听错的词与口述纠错")
                         .font(.system(size: 12))
                         .foregroundStyle(HexTheme.textMuted)
                     if let reason = cleanupAvailability.reason {
@@ -65,10 +65,10 @@ struct ExperimentsCard: View {
 
             Toggle(isOn: $customVocabulary) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Custom vocabulary")
+                    Text("自定义词表")
                         .font(.system(size: 15, weight: .regular))
                         .foregroundStyle(HexTheme.textBase)
-                    Text("Spell names and terms your way")
+                    Text("让名字和术语按你的写法出现")
                         .font(.system(size: 12))
                         .foregroundStyle(HexTheme.textMuted)
                 }

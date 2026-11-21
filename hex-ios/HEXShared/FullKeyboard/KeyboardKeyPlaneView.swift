@@ -62,7 +62,7 @@ final class KeyboardKeyPlaneView: UIView {
             case .space:
                 let fill = pressed.contains(.space) ? palette.functionFill : palette.keyFill
                 context.fillKeycap(key.frame, fill: fill, shadow: palette.keyShadow)
-                drawText("space", in: key.frame, font: .systemFont(ofSize: 16), color: palette.textMuted)
+                drawText("空格", in: key.frame, font: .systemFont(ofSize: 16), color: palette.textMuted)
             case .returnKey:
                 let isPressed = pressed.contains(.returnKey)
                 let fill: UIColor = returnIsAction

@@ -25,7 +25,7 @@ nonisolated enum WarmSessionDuration: String, Codable, CaseIterable, Sendable {
 
     var shortLabel: String {
         switch self {
-        case .off: "Off"
+        case .off: "关闭"
         case .fiveMinutes: "5m"
         case .fifteenMinutes: "15m"
         case .oneHour: "1h"
@@ -34,10 +34,10 @@ nonisolated enum WarmSessionDuration: String, Codable, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .off: "One shot"
-        case .fiveMinutes: "5 minutes"
-        case .fifteenMinutes: "15 minutes"
-        case .oneHour: "1 hour"
+        case .off: "单次"
+        case .fiveMinutes: "5 分钟"
+        case .fifteenMinutes: "15 分钟"
+        case .oneHour: "1 小时"
         }
     }
 }
@@ -60,7 +60,7 @@ nonisolated enum HostAppCatalog {
         HostApp(id: "slack", name: "Slack", schemeURL: "slack://"),
         HostApp(id: "claude", name: "Claude", schemeURL: "claude://"),
         HostApp(id: "chatgpt", name: "ChatGPT", schemeURL: "chatgpt://"),
-        HostApp(id: "notes", name: "Notes", schemeURL: "mobilenotes://"),
+        HostApp(id: "notes", name: "笔记", schemeURL: "mobilenotes://"),
         HostApp(id: "discord", name: "Discord", schemeURL: "discord://"),
         HostApp(id: "telegram", name: "Telegram", schemeURL: "tg://"),
         HostApp(id: "whatsapp", name: "WhatsApp", schemeURL: "whatsapp://"),

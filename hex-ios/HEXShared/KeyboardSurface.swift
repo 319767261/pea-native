@@ -280,7 +280,7 @@ private struct GlobeKeyRepresentable: UIViewRepresentable {
             ? UIColor(white: 0.92, alpha: 1)
             : UIColor(red: 0x14 / 255.0, green: 0x16 / 255.0, blue: 0x1B / 255.0, alpha: 1)
         button.configuration = config
-        button.accessibilityLabel = "Next keyboard"
+        button.accessibilityLabel = "切换键盘"
         if let controller {
             button.addTarget(
                 controller,
@@ -415,7 +415,7 @@ private struct RepeatDeleteKey: View {
                         repeatTask = nil
                     }
             )
-            .accessibilityLabel("Delete")
+            .accessibilityLabel("删除")
     }
 }
 
@@ -461,7 +461,7 @@ extension View {
 }
 
 enum KeyboardSetupCopy {
-    static let fullAccessPath = "Allow Full Access: Settings › Apps › Hex › Keyboards"
+    static let fullAccessPath = "允许完全访问：设置 › App › Hex › 键盘"
 }
 
 /// Metal-free stand-in for the resting Dot Scope bar. Mounting it instead of
@@ -610,7 +610,7 @@ struct KeyboardSurfaceView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open Hex")
+            .accessibilityLabel("打开 Hex")
 
             leadingAccessory(palette: p)
 
@@ -649,7 +649,7 @@ struct KeyboardSurfaceView: View {
         HStack(spacing: 4) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
-                    returnChip(id: nil, label: "Swipe", palette: p)
+                    returnChip(id: nil, label: "滑动", palette: p)
                     ForEach(model.quickReturnApps) { app in
                         returnChip(id: app.id, label: app.name, palette: p)
                     }
@@ -687,7 +687,7 @@ struct KeyboardSurfaceView: View {
                     .minimumScaleFactor(0.78)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Full Access is off. \(KeyboardSetupCopy.fullAccessPath)")
+            .accessibilityLabel("完全访问未开启。\(KeyboardSetupCopy.fullAccessPath)")
             .hexTrayReveal(showNoAccess, reduceMotion: reduceMotion, offsetY: 2)
 
             HStack(spacing: 6) {
@@ -722,7 +722,7 @@ struct KeyboardSurfaceView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.uturn.backward")
                         .font(.system(size: 11, weight: .medium))
-                    Text(model.selectedReturnApp?.name ?? "Swipe")
+                    Text(model.selectedReturnApp?.name ?? "滑动")
                         .font(.system(size: 13, weight: .medium))
                 }
                 .foregroundStyle(p.textMuted)
@@ -731,7 +731,7 @@ struct KeyboardSurfaceView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(TopBarTriggerButtonStyle(palette: p))
-            .accessibilityLabel("Return app")
+            .accessibilityLabel("返回应用")
             .hexTrayReveal(showReturnTrigger, reduceMotion: reduceMotion, offsetY: 2)
         }
     }
@@ -753,7 +753,7 @@ struct KeyboardSurfaceView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(TopBarTriggerButtonStyle(palette: p))
-        .accessibilityLabel("Style: \(model.style.label)")
+        .accessibilityLabel("风格：\(model.style.label)")
     }
 
     private func returnChip(id: String?, label: String, palette p: KeyboardChromePalette) -> some View {
@@ -783,19 +783,19 @@ struct KeyboardSurfaceView: View {
                 .background(p.chipIdleFill, in: Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Close")
+        .accessibilityLabel("关闭")
     }
 
     // MARK: - Unified 44 pt Recessed Stage Well (all controls permanently mounted)
 
     private var idleTriggerSpec: (icon: String, title: String, width: CGFloat) {
         if !model.hasFullAccess {
-            return ("arrow.up.forward.app.fill", "Set up Hex", 112)
+            return ("arrow.up.forward.app.fill", "设置 Hex", 112)
         }
         if !model.isModelInstalled {
-            return ("mic.fill", "Set up", 88)
+            return ("mic.fill", "去设置", 88)
         }
-        return ("mic.fill", "Dictate", 94)
+        return ("mic.fill", "开始听写", 94)
     }
 
     private var primaryStage: some View {
@@ -851,7 +851,7 @@ struct KeyboardSurfaceView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Cancel dictation")
+                .accessibilityLabel("取消听写")
                 .hexControlReveal(
                     showRecordingControls,
                     reduceMotion: reduceMotion,
@@ -865,7 +865,7 @@ struct KeyboardSurfaceView: View {
                 Button {
                     model.onStopTap?()
                 } label: {
-                    Text("Done")
+                    Text("完成")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(p.textBase)
                         .frame(width: Self.doneWidth, height: Self.controlHeight)
@@ -947,7 +947,7 @@ struct KeyboardSurfaceView: View {
             Button {
                 model.onSpace?()
             } label: {
-                Text("space")
+                Text("空格")
                     .font(.system(size: 15, weight: .regular))
                     .foregroundStyle(p.textMuted)
                     .frame(maxWidth: .infinity)
