@@ -1,0 +1,93 @@
+name: Build Keygen IPA
+
+# 发码工具是自用软件，走动这条流水线：
+# 只有 Keygen、主题文件或算码模块变动时才编，避免平时改豌豆也白占 macOS 额度。
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Keygen/**"
+      - "Pea/Design/PeaTheme.swift"
+      - "Packages/PeaCore/Sources/PeaCore/License/**"
+      - ".github/workflows/keygen-ipa.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 选择最新 Xcode
+        run: |
+          set -euo pipefail
+          BEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "${BEST:-}" ]; then sudo xcode-select -s "$BEST"; fi
+          xcode-select -p
+          xcodebuild -version
+
+      # 这个 target 是新增的，旧工程文件里没有它，
+      # 所以 xcodegen 必须成功，不能像主工程那样退回旧文件。
+      - name: 生成 Xcode 工程
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen >/dev/null 2>&1 || true
+          fi
+          command -v xcodegen >/dev/null 2>&1 || { echo "xcodegen 不可用，无法生成 PeaKeygen 工程"; exit 1; }
+          xcodegen generate
+          xcodebuild -list -project Pea.xcodeproj
+
+      - name: 编译（不签名）
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Pea.xcodeproj \
+            -scheme PeaKeygen \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+
+      - name: 汇总编译错误
+        if: always()
+        run: |
+          if [ -f build.log ]; then
+            echo "### 编译错误摘要" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            { grep -E "error:" build.log | sed -E 's#/Users/runner/work/[^/]+/[^/]+/##g' | sort -u | head -60; } >> "$GITHUB_STEP_SUMMARY" || true
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 打包未签名 IPA
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/PeaKeygen.app"
+          test -d "$APP" || { echo "没有产出 PeaKeygen.app，先看上面的编译错误"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          rm -rf out && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out
+          zip -r -X -q ../PeaKeygen-unsigned.ipa Payload
+          cd ..
+          ls -lh PeaKeygen-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PeaKeygen-ipa
+          path: PeaKeygen-unsigned.ipa
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: keygen-build-log
+          path: build.log
+          retention-days: 7
+          if-no-files-found: ignore

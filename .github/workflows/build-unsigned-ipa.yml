@@ -5,11 +5,14 @@ name: Build unsigned IPA
 on:
   push:
     branches: [main]
-    # 只改文档或 CI 配置时不重新编译，省 macOS 额度
-    paths-ignore:
-      - "**.md"
-      - ".github/**"
-      - ".gitignore"
+    # 改成白名单：只有真正影响豌豆 App 的文件才触发，
+    # 免得改发码工具（Keygen/）时也白编一次。
+    paths:
+      - "Pea/**"
+      - "Packages/PeaCore/**"
+      - "project.yml"
+      - "Pea.xcodeproj/**"
+      - ".github/workflows/build-unsigned-ipa.yml"
   workflow_dispatch:
     inputs:
       runner:
