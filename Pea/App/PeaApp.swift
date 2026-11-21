@@ -5,6 +5,12 @@ import PeaCore
 struct PeaApp: App {
     @State private var store = AppStore()
 
+    init() {
+        // 放在 App 初始化里跑，保证任何界面出现之前结论已定：
+        // 激活页要靠它决定要不要提示「非官方安装包」。
+        BuildGuard.check()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -22,8 +28,27 @@ struct PeaApp: App {
 
 struct RootView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var license = LicenseState.shared
 
     var body: some View {
+        Group {
+            if license.activated {
+                tabs
+            } else {
+                ActivationView()
+            }
+        }
+        .animation(.easeInOut(duration: 0.28), value: license.activated)
+        .onChange(of: scenePhase) { _, phase in
+            // 授权到期是在后台悄悄发生的，回到前台重验一次，
+            // 免得在里面记了半天账才发现该激活了。
+            if phase == .active { license.reload() }
+        }
+    }
+
+    @ViewBuilder
+    private var tabs: some View {
         @Bindable var store = store
         TabView(selection: $store.selectedTab) {
             Tab(AppTab.home.title, systemImage: AppTab.home.icon, value: .home) {

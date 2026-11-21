@@ -127,6 +127,18 @@ jobs:
             || $PB -c "Set :NSLocalNetworkUsageDescription $DESC" "$APP/Info.plist"
           echo "本地网络说明 = $($PB -c 'Print :NSLocalNetworkUsageDescription' "$APP/Info.plist")"
 
+          # 防换皮：把「资源包指纹」写进 Info.plist，App 启动时重算一遍比对。
+          # 换图标、改显示名、整体重新打包都会让 Assets.car 变，摘要自然对不上。
+          # 只用于识别与提示，不参与拦截，避免重签工具改动资源时把自己锁在门外。
+          if [ -f "$APP/Assets.car" ]; then
+            SEAL=$(shasum -a 256 "$APP/Assets.car" | cut -c1-8 | tr 'a-z' 'A-Z')
+            $PB -c "Add :PeaBuildSeal string $SEAL" "$APP/Info.plist" 2>/dev/null \
+              || $PB -c "Set :PeaBuildSeal $SEAL" "$APP/Info.plist"
+            echo "资源指纹 = $($PB -c 'Print :PeaBuildSeal' "$APP/Info.plist")"
+          else
+            echo "警告：没有 Assets.car，跳过资源指纹"
+          fi
+
           rm -rf out && mkdir -p out/Payload
           cp -R "$APP" out/Payload/
           cd out

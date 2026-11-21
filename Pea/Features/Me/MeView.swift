@@ -7,6 +7,16 @@ struct MeView: View {
     @State private var showingCategories = false
     @State private var showingAbout = false
     @State private var backup = BackupSettings.shared
+    @State private var license = LicenseState.shared
+
+    /// 顶部小字：剩余天数，让人一眼知道什么时候该续
+    private var licenseDetail: String {
+        guard license.activated, let expiry = license.expiry else { return "未激活" }
+        let today = Calendar.current.startOfDay(for: .now)
+        let days = Calendar.current.dateComponents([.day], from: today, to: expiry).day ?? 0
+        if days < 0 { return "已到期" }
+        return days > 30 ? "剩 \(days) 天" : "仅剩 \(days) 天"
+    }
 
     var body: some View {
         NavigationStack {
@@ -36,6 +46,13 @@ struct MeView: View {
 
                     PeaCard(padding: 0) {
                         VStack(spacing: 0) {
+                            NavigationLink {
+                                LicenseView()
+                            } label: {
+                                rowLabel("授权", detail: licenseDetail, icon: "checkmark.seal", tint: PeaTheme.primaryDark)
+                            }
+                            .buttonStyle(.plain)
+                            Divider().padding(.leading, 52)
                             row("关于豌豆", icon: "info.circle", tint: PeaTheme.muted) {
                                 showingAbout = true
                             }
