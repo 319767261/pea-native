@@ -26,6 +26,7 @@ struct KeygenView: View {
     @State private var errorText: String?
     @State private var copied = false
     @State private var showingClearConfirm = false
+    @State private var showingExpiryPicker = false
     @FocusState private var deviceFocused: Bool
 
     /// 只保留十六进制字符，最多 12 位
@@ -47,6 +48,28 @@ struct KeygenView: View {
     private var expiryLabel: String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: expiry)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// 今天零点，作为可选日期的下限
+    private static var todayFloor: Date {
+        Calendar.current.startOfDay(for: .now)
+    }
+
+    /// 日期下方那行说明：中文全称 + 还剩多少天
+    private var expiryDetail: String {
+        let calendar = Calendar.current
+        let target = calendar.startOfDay(for: expiry)
+        if target >= calendar.startOfDay(for: Self.permanentDate) {
+            return "2099 年 12 月 31 日 · 永久有效，不会到期"
+        }
+        let days = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: .now),
+            to: target
+        ).day ?? 0
+        if days < 0 { return "\(ActivationCode.dayText(expiry)) · 已经过期" }
+        if days == 0 { return "\(ActivationCode.dayText(expiry)) · 今天到期" }
+        return "\(ActivationCode.dayText(expiry)) · 还有 \(days) 天"
     }
 
     var body: some View {
@@ -84,6 +107,18 @@ struct KeygenView: View {
             } message: {
                 Text("已经发出去的码不受影响，只是这里的记录会没有。")
             }
+        }
+        // 系统控件（日历、粘贴提示等）跟着这个 locale 走中文，
+        // 不依赖 App 是否带本地化资源。
+        .environment(\.locale, Locale(identifier: "zh_Hans_CN"))
+        .sheet(isPresented: $showingExpiryPicker) {
+            ExpiryPickerSheet(
+                expiry: $expiry,
+                floor: Self.todayFloor,
+                ceiling: Self.permanentDate
+            )
+            .presentationDetents([.height(468)])
+            .presentationDragIndicator(.visible)
         }
     }
 
@@ -190,27 +225,49 @@ struct KeygenView: View {
     private var expiryCard: some View {
         PeaCard {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("有效期至")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(PeaTheme.muted)
-                    Spacer()
-                    Text(expiryLabel)
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(PeaTheme.ink)
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("有效期至")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(PeaTheme.muted)
+                        Text(expiryLabel)
+                            .font(.system(size: 22, weight: .bold, design: .monospaced))
+                            .foregroundStyle(PeaTheme.ink)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Button {
+                        deviceFocused = false
+                        showingExpiryPicker = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "calendar")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("修改")
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                        .foregroundStyle(PeaTheme.primaryDark)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(PeaTheme.primarySoft, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
 
-                DatePicker("", selection: $expiry, in: Date()...Self.permanentDate, displayedComponents: .date)
-                    .datePickerStyle(.compact)
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(expiryDetail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(PeaTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 8) {
                     quickChip("永久") { expiry = Self.permanentDate }
                     quickChip("1 年") { expiry = Calendar.current.date(byAdding: .year, value: 1, to: .now) ?? Self.permanentDate }
                     quickChip("2 年") { expiry = Calendar.current.date(byAdding: .year, value: 2, to: .now) ?? Self.permanentDate }
+                    quickChip("5 年") { expiry = Calendar.current.date(byAdding: .year, value: 5, to: .now) ?? Self.permanentDate }
                     Spacer(minLength: 0)
                 }
+                .padding(.top, 2)
 
                 if let errorText {
                     Label(errorText, systemImage: "exclamationmark.circle.fill")
