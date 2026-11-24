@@ -1,0 +1,91 @@
+name: Build LeapAuto iOS IPA
+
+# 零跑助手（iOS 移植自 stephenwang1011/leapauto 的协议实现）
+on:
+  push:
+    branches: [leapauto-ios]
+    paths:
+      - "LeapAutoIOS/**"
+      - ".github/workflows/leapauto-ipa.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 选择最新 Xcode
+        run: |
+          set -euo pipefail
+          BEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "${BEST:-}" ]; then sudo xcode-select -s "$BEST"; fi
+          xcode-select -p
+          xcodebuild -version
+
+      - name: 生成 Xcode 工程
+        working-directory: LeapAutoIOS
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen >/dev/null 2>&1 || true
+          fi
+          command -v xcodegen >/dev/null 2>&1 || { echo "xcodegen 不可用"; exit 1; }
+          xcodegen generate
+          xcodebuild -list -project LeapAutoIOS.xcodeproj
+
+      - name: 编译（不签名）
+        working-directory: LeapAutoIOS
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project LeapAutoIOS.xcodeproj \
+            -scheme LeapAutoIOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+
+      - name: 汇总编译错误
+        if: always()
+        run: |
+          if [ -f LeapAutoIOS/build.log ]; then
+            echo "### 编译错误摘要" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            { grep -E "error:" LeapAutoIOS/build.log | sed -E 's#/Users/runner/work/[^/]+/[^/]+/##g' | sort -u | head -60; } >> "$GITHUB_STEP_SUMMARY" || true
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 打包未签名 IPA
+        working-directory: LeapAutoIOS
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/LeapAutoIOS.app"
+          test -d "$APP" || { echo "没有产出 LeapAutoIOS.app，先看上面的编译错误"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          rm -rf out && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out
+          zip -r -X -q ../LeapAutoIOS-unsigned.ipa Payload
+          cd ..
+          ls -lh LeapAutoIOS-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LeapAutoIOS-ipa
+          path: LeapAutoIOS/LeapAutoIOS-unsigned.ipa
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: leapauto-build-log
+          path: LeapAutoIOS/build.log
+          retention-days: 7
+          if-no-files-found: ignore
