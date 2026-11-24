@@ -147,7 +147,7 @@ struct LoginView: View {
             Image(systemName: "info.circle.fill")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.warn)
-            Text("零跑服务端登录会校验设备指纹（数美 SDK），iOS 上没有这个组件，可能提示安全验证失败。若被拒绝，点下面的「用凭据登录」导入一次会话即可。")
+            Text("零跑登录接口要校验数美设备指纹（smDeviceId），iOS 上没有这个 SDK，服务端大概率返回 100132 直接拒绝。验证码能收到是正常的——发码接口不校验指纹。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -162,15 +162,18 @@ struct LoginView: View {
             showingImport = true
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "doc.on.clipboard")
+                Image(systemName: store.needsImport ? "arrow.down.doc.fill" : "doc.on.clipboard")
                     .font(.system(size: 12, weight: .semibold))
-                Text("用凭据登录（从 Android 版导入会话）")
-                    .font(.system(size: 13, weight: .medium))
+                Text(store.needsImport ? "导入登录态（粘贴抓包内容即可）" : "导入登录态（从别的设备搬一次会话）")
+                    .font(.system(size: 13, weight: .semibold))
             }
-            .foregroundStyle(Theme.accent)
+            .foregroundStyle(store.needsImport ? .white : Theme.accent)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(Theme.accentSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.vertical, 13)
+            .background(
+                store.needsImport ? Theme.accent : Theme.accentSoft.opacity(0.6),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
         }
         .buttonStyle(.plain)
     }
@@ -190,15 +193,27 @@ struct ImportView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("在 Android 版登录后，把登录接口的响应（含 token、refreshToken）和那台手机的 deviceId 填进来。deviceId 不对，token 里绑定的设备对不上，会直接 401。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+                    instructions
+
+                    Card {
+                        VStack(alignment: .leading, spacing: 8) {
+                            label("粘贴抓包内容或登录响应")
+                            TextEditor(text: $raw)
+                                .font(.system(size: 12, design: .monospaced))
+                                .frame(minHeight: 170)
+                                .scrollContentBackground(.hidden)
+                                .padding(8)
+                                .background(Theme.bg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            Text("整段粘贴就行，token / accountId / refreshToken / deviceID 会自动识别。")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
 
                     Card {
                         VStack(alignment: .leading, spacing: 10) {
-                            label("设备 ID（32 位）")
-                            TextField("例如 3f2a9c…", text: $deviceId)
+                            label("设备 ID（32 位，可留空自动识别）")
+                            TextField("留空则从上面的内容里找", text: $deviceId)
                                 .font(.system(size: 14, design: .monospaced))
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
@@ -211,21 +226,6 @@ struct ImportView: View {
                                 .font(.system(size: 14))
                                 .padding(10)
                                 .background(Theme.bg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                    }
-
-                    Card {
-                        VStack(alignment: .leading, spacing: 8) {
-                            label("登录响应 JSON")
-                            TextEditor(text: $raw)
-                                .font(.system(size: 12, design: .monospaced))
-                                .frame(minHeight: 170)
-                                .scrollContentBackground(.hidden)
-                                .padding(8)
-                                .background(Theme.bg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            Text("整段粘贴即可，会自动找出 accountId / token / refreshToken。")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Theme.muted)
                         }
                     }
 
@@ -250,17 +250,23 @@ struct ImportView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(store.busy || raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-                    Button("从剪贴板粘贴") {
+                    Button {
                         if let text = UIPasteboard.general.string { raw = text }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "doc.on.clipboard")
+                            Text("从剪贴板粘贴")
+                        }
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity)
                     }
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Theme.accent)
-                    .frame(maxWidth: .infinity)
+                    .buttonStyle(.plain)
                 }
                 .padding(18)
             }
             .background(Theme.bg.ignoresSafeArea())
-            .navigationTitle("用凭据登录")
+            .navigationTitle("导入登录态")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -269,6 +275,39 @@ struct ImportView: View {
             }
         }
         .onAppear { store.errorText = nil }
+    }
+
+    private var instructions: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("需要一次真实登录的凭据")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, text in
+                HStack(alignment: .top, spacing: 8) {
+                    Text("\(index + 1)")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 16, height: 16)
+                        .background(Theme.accentSoft, in: Circle())
+                    Text(text)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accentSoft.opacity(0.45), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var steps: [String] {
+        [
+            "在能正常登录的设备上装好抓包工具（iPhone 可用 Thor / Stream，装好根证书并信任）。",
+            "打开零跑 App 完整登录一次，在抓包记录里找 appuser.leapmotor.cn 下 check_login_with_phone 的请求。",
+            "把这条请求和它的响应一起复制（含请求头里的 APPImei 和响应里的 token、accountId、refreshToken）。",
+            "回到这里粘贴，点导入。成功后旧 token 会自动续期，不用再登。"
+        ]
     }
 
     private func label(_ text: String) -> some View {

@@ -12,6 +12,8 @@ final class LeapStore: ObservableObject {
     @Published private(set) var busy = false
     @Published var toast: String?
     @Published var errorText: String?
+    /// 短信登录被判风控时置真，登录页据此把导入入口提到显眼位置。
+    @Published var needsImport = false
 
     @Published private(set) var deviceId: String
     @Published private(set) var selectedVin: String
@@ -104,7 +106,13 @@ final class LeapStore: ObservableObject {
             toast = "登录成功"
             await refreshState()
         } catch {
-            errorText = error.localizedDescription
+            let text = error.localizedDescription
+            if text.contains("100132") || text.contains("风控") || text.contains("临时管控") {
+                errorText = "服务端判定设备指纹不可信（code 100132），已进入临时管控。iOS 上没有数美 SDK，短信登录在 iPhone 上过不了这一关，换参数、重试、等时间都没用。请用下面的「导入登录态」把一次真实登录搬过来。"
+                needsImport = true
+            } else {
+                errorText = text
+            }
         }
     }
 
@@ -119,9 +127,9 @@ final class LeapStore: ObservableObject {
             guard !text.isEmpty else { throw LeapError.api("导入内容不能为空") }
 
             let parsed = try parseAuthText(text)
-            let useDevice = inputDeviceId.trimmingCharacters(in: .whitespaces).isEmpty
-                ? deviceId
-                : inputDeviceId.trimmingCharacters(in: .whitespaces).lowercased()
+            let typed = inputDeviceId.trimmingCharacters(in: .whitespaces).lowercased()
+            let detected = Self.extractDeviceId(from: text) ?? deviceId
+            let useDevice = typed.count == 32 ? typed : detected
             if useDevice.count == 32 { deviceId = useDevice; defaults.set(useDevice, forKey: Key.deviceId) }
 
             let old = OldAuth(
@@ -148,18 +156,57 @@ final class LeapStore: ObservableObject {
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let found = findAuth(in: json) { return found }
         }
+
+        // 抓包原文（请求行 + 请求头 + query + 响应体混在一起）也能认
+        let account = Self.firstMatch(#""(?:accountId|identifier)"\s*:\s*"([^"]+)""#, text)
+            ?? Self.firstMatch(#"[?&]accountId=([A-Za-z0-9]+)"#, text)
+            ?? ""
+        let refresh = Self.firstMatch(#""refreshToken"\s*:\s*"([^"]+)""#, text)
+            ?? Self.firstMatch(#"[?&]refreshToken=([A-Za-z0-9]+)"#, text)
+            ?? ""
+        if let token = Self.firstMatch(#""token"\s*:\s*"([^"]+)""#, text)
+            ?? Self.firstMatch(#""security"\s*:\s*"([^"]+)""#, text)
+            ?? Self.firstMatch(#"[?&]token=([A-Za-z0-9]+)"#, text) {
+            return (account, token, refresh)
+        }
+        if let access = Self.firstMatch(#""accessToken"\s*:\s*"([^"]+)""#, text) {
+            throw LeapError.api("这段只有网关 accessToken（JWT），还缺 check_login_with_phone 响应里的旧 token。请把登录的两个请求响应都复制进来。")
+        }
+
         // 纯 token / accountId,token / accountId token 这几种简写
         let parts = text
             .split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == " " || $0 == "\t" })
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-        if parts.count >= 2 {
-            return (parts[0], parts[1], parts.count > 2 ? parts[2] : "")
-        }
         if parts.count == 1, parts[0].count >= 16 {
             return ("", parts[0], "")
         }
-        throw LeapError.api("没法从这段内容里认出 token，请粘贴登录接口的 JSON 响应")
+        if (2...3).contains(parts.count) {
+            return (parts[0], parts[1], parts.count > 2 ? parts[2] : "")
+        }
+        throw LeapError.api("没法从这段内容里认出 token，请粘贴登录接口的响应（含 token / accountId）")
+    }
+
+    /// 从抓包文本里捞设备 ID：query 里的 deviceID，或请求头的 APPImei。
+    static func extractDeviceId(from text: String) -> String? {
+        guard let value = firstMatch(#"(?:[?&]deviceID=|APPImei:\s*|"deviceID"\s*:\s*")([0-9a-fA-F]{32})"#, text) else {
+            return nil
+        }
+        return value.lowercased()
+    }
+
+    private static func firstMatch(_ pattern: String, _ text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+            return nil
+        }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        guard let match = regex.firstMatch(in: text, options: [], range: range),
+              match.numberOfRanges > 1,
+              let captured = Range(match.range(at: 1), in: text) else {
+            return nil
+        }
+        let value = String(text[captured]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
     }
 
     private func findAuth(in json: Any) -> (String, String, String)? {
