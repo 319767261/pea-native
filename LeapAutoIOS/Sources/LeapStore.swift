@@ -35,7 +35,7 @@ final class LeapStore: ObservableObject {
     }
 
     init() {
-        if let saved = defaults.string(forKey: Key.deviceId), saved.count == 32 {
+        if let saved = defaults.string(forKey: Key.deviceId), saved.count >= 8 {
             deviceId = saved
         } else {
             let fresh = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
@@ -129,8 +129,8 @@ final class LeapStore: ObservableObject {
             let parsed = try parseAuthText(text)
             let typed = inputDeviceId.trimmingCharacters(in: .whitespaces).lowercased()
             let detected = Self.extractDeviceId(from: text) ?? deviceId
-            let useDevice = typed.count == 32 ? typed : detected
-            if useDevice.count == 32 { deviceId = useDevice; defaults.set(useDevice, forKey: Key.deviceId) }
+            let useDevice = typed.count >= 8 ? typed : detected
+            if useDevice.count >= 8 { deviceId = useDevice; defaults.set(useDevice, forKey: Key.deviceId) }
 
             let old = OldAuth(
                 token: parsed.token,
@@ -188,8 +188,9 @@ final class LeapStore: ObservableObject {
     }
 
     /// 从抓包文本里捞设备 ID：query 里的 deviceID，或请求头的 APPImei。
+    /// 官方 App 的 deviceID 不一定是 32 位 hex，所以只要求 8 位以上、无分隔符。
     static func extractDeviceId(from text: String) -> String? {
-        guard let value = firstMatch(#"(?:[?&]deviceID=|APPImei:\s*|"deviceID"\s*:\s*")([0-9a-fA-F]{32})"#, text) else {
+        guard let value = firstMatch(#"(?:[?&]deviceID=|APPImei:\s*|"deviceID"\s*:\s*")([0-9a-zA-Z\-]{8,64})"#, text) else {
             return nil
         }
         return value.lowercased()
