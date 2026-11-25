@@ -1,0 +1,93 @@
+name: Build RoamCtl IPA
+
+on:
+  push:
+    branches: [roamctl-ios]
+    paths:
+      - "RoamCtl/**"
+      - ".github/workflows/roamctl-ipa.yml"
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 10
+    outputs:
+      xcode: ${{ steps.pick.outputs.xcode }}
+    steps:
+      - name: 列出可用 Xcode
+        id: pick
+        run: |
+          set -euo pipefail
+          sw_vers
+          ls -d /Applications/Xcode*.app || true
+          BEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1 || true)
+          echo "best=${BEST}"
+          echo "xcode=${BEST}" >> "$GITHUB_OUTPUT"
+          if [ -n "${BEST:-}" ]; then
+            sudo xcode-select -s "$BEST"
+            xcodebuild -version
+            xcodebuild -showsdks | grep -i iphoneos || true
+          fi
+
+  build:
+    needs: probe
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 选择 Xcode
+        run: |
+          set -euo pipefail
+          BEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "${BEST:-}" ]; then sudo xcode-select -s "$BEST"; fi
+          xcode-select -p
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: 列出工程目标
+        working-directory: RoamCtl
+        run: xcodebuild -list -project RoamControl.xcodeproj
+
+      - name: 编译（不签名）
+        working-directory: RoamCtl
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project RoamControl.xcodeproj \
+            -scheme RoamControl \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ENABLE_BITCODE=NO \
+            build 2>&1 | tee /tmp/build.log | tail -60
+
+      - name: 打包 IPA
+        working-directory: RoamCtl
+        run: |
+          set -euo pipefail
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out
+          zip -qry ../RoamCtl-unsigned.ipa Payload
+          cd ..
+          ls -lh RoamCtl-unsigned.ipa
+
+      - name: 上传
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoamCtl-ipa
+          path: RoamCtl/RoamCtl-unsigned.ipa
+
+      - name: 失败时输出错误
+        if: failure()
+        run: |
+          echo "=== 错误摘要 ==="
+          grep -n "error:" /tmp/build.log | head -40 || tail -60 /tmp/build.log || true

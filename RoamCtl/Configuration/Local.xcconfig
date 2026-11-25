@@ -1,0 +1,8 @@
+// Safe public defaults. A checkout builds without using the repository owner's
+// Apple development team, and nothing here configures any outbound reporting.
+DEVELOPMENT_TEAM =
+
+// Injected by CI at archive time; empty means the settings screen says "Unknown".
+ROAMCONTROL_BUILD_TIMESTAMP =
+
+#include? "Local.private.xcconfig"
