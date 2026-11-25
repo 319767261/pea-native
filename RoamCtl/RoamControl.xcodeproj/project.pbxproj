@@ -314,7 +314,7 @@
 				INFOPLIST_FILE = "Configuration/RoamControl-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = 0.11.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.sean.roamcontrol;
+				PRODUCT_BUNDLE_IDENTIFIER = com.wandou.roamctl;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -338,7 +338,7 @@
 				INFOPLIST_FILE = "Configuration/RoamControl-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = 0.11.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.sean.roamcontrol;
+				PRODUCT_BUNDLE_IDENTIFIER = com.wandou.roamctl;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
