@@ -274,7 +274,7 @@ struct CoordinateToolsView: View {
     @ViewBuilder
     private var measureSections: some View {
         Section {
-            CoordinateTextField(title: "Point A", text: $pointA)
+            CoordinateTextField(placeholder: "31.2304, 121.4737", text: $pointA)
         } header: {
             Text("Point A")
         } footer: {
@@ -282,7 +282,7 @@ struct CoordinateToolsView: View {
         }
 
         Section {
-            CoordinateTextField(title: "Point B", text: $pointB)
+            CoordinateTextField(placeholder: "39.9087, 116.3975", text: $pointB)
         } header: {
             Text("Point B")
         }
@@ -401,24 +401,21 @@ struct CoordinateToolsView: View {
             }
         } else {
             Section("Preview") {
-                ForEach(Array(items.prefix(20).enumerated()), id: \.offset) { entry in
+                // Index-based so the row number and the identity come from one value.
+                ForEach(0..<min(20, items.count), id: \.self) { index in
+                    let item = items[index]
                     HStack(spacing: 10) {
-                        Text(String(entry.offset + 1))
+                        Text(String(index + 1))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .frame(width: 22, alignment: .trailing)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.element.name ?? String(localized: "Unnamed"))
+                            Text(item.name ?? String(localized: "Unnamed"))
                                 .font(.callout)
                                 .lineLimit(1)
-                            Text(
-                                CoordinateToolkit.decimalString(
-                                    entry.element.latitude,
-                                    entry.element.longitude
-                                )
-                            )
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+                            Text(CoordinateToolkit.decimalString(item.latitude, item.longitude))
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -499,19 +496,20 @@ private struct CoordinateTextView: View {
             .autocorrectionDisabled()
             .padding(8)
             .background(
-                Color(.tertiarySystemFill),
+                Color(uiColor: .tertiarySystemFill),
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
     }
 }
 
 private struct CoordinateTextField: View {
-    let title: LocalizedStringKey
+    /// Example text rather than a label, so it shows the expected shape of input.
+    let placeholder: String
     @Binding var text: String
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField(title, text: $text)
+            TextField(placeholder, text: $text)
                 .font(.system(.callout, design: .monospaced))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()

@@ -255,8 +255,9 @@ enum CoordinateToolkit {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .notCoordinates }
 
-        let lowered = trimmed.lowercased()
-        if lowered.contains("://") || lowered.hasPrefix("geo:"), let link = parseShareLink(trimmed) {
+        // A link without a scheme (`uri.amap.com/...`) is still a link; the host
+        // check inside `parseShareLink` is what decides.
+        if let link = parseShareLink(trimmed) {
             return .coordinate(link)
         }
         if let single = parseLine(trimmed) {
