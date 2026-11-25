@@ -580,8 +580,11 @@ struct HomeView: View {
                 .environment(appModel)
         }
         .sheet(isPresented: $isShowingSettings) {
-            SettingsView()
-                .environment(appModel)
+            SettingsView(onShowLocation: { target in
+                isShowingSettings = false
+                mapModel.show(target)
+            })
+            .environment(appModel)
         }
         .sheet(isPresented: $isShowingSavedPlaces) {
             SavedPlacesView(

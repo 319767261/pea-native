@@ -158,6 +158,21 @@ final class AppModel {
         save(favouriteLocations, forKey: Self.favouritesKey)
     }
 
+    /// Appends a batch in the order it was pasted, skipping points already saved.
+    /// Returns how many were actually added so the caller can report a real number
+    /// instead of the size of what the user pasted.
+    @discardableResult
+    func addFavourites(_ targets: [LocationTarget]) -> Int {
+        var added = 0
+        for target in targets where !isFavourite(target) {
+            favouriteLocations.append(target)
+            added += 1
+        }
+        guard added > 0 else { return 0 }
+        save(favouriteLocations, forKey: Self.favouritesKey)
+        return added
+    }
+
     func moveFavouriteLocations(from source: IndexSet, to destination: Int) {
         favouriteLocations.move(fromOffsets: source, toOffset: destination)
         save(favouriteLocations, forKey: Self.favouritesKey)

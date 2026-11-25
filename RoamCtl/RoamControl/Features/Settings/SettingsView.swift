@@ -15,6 +15,9 @@ struct SettingsView: View {
     @State private var isShowingRestartAlert = false
     @AppStorage(AppLanguage.storageKey) private var appLanguage: AppLanguage = .system
 
+    /// Set by the map so a coordinate can be handed straight back to it.
+    var onShowLocation: ((LocationTarget) -> Void)? = nil
+
     var body: some View {
         NavigationStack {
             Form {
@@ -74,6 +77,15 @@ struct SettingsView: View {
                             .environment(appModel)
                     } label: {
                         Label("Connection Health", systemImage: "stethoscope")
+                    }
+
+                    NavigationLink {
+                        CoordinateToolsView(onShowOnMap: { target in
+                            onShowLocation?(target)
+                        })
+                        .environment(appModel)
+                    } label: {
+                        Label("Coordinate Tools", systemImage: "ruler")
                     }
 
                     NavigationLink {

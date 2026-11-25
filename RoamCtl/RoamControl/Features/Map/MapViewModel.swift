@@ -519,23 +519,16 @@ final class MapViewModel: NSObject, MKLocalSearchCompleterDelegate {
         let trimmed = query.trimmingCharacters(
             in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "()[]"))
         )
-        let parts = trimmed.split(separator: ",", omittingEmptySubsequences: false)
-        guard parts.count == 2 else { return .notCoordinates }
-
-        let latitudeText = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
-        let longitudeText = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
-        guard
-            let latitude = Double(latitudeText),
-            let longitude = Double(longitudeText)
-        else { return .notCoordinates }
-
-        guard (-90...90).contains(latitude), (-180...180).contains(longitude) else {
+        // One parser for the field and the tools screen, so `121.47,31.23` and
+        // `31°13'49"N 121°28'25"E` behave the same in both.
+        switch CoordinateToolkit.interpret(trimmed) {
+        case .coordinate(let parsed):
+            return .coordinate(parsed.coordinate)
+        case .invalid:
             return .invalid
+        case .notCoordinates:
+            return .notCoordinates
         }
-
-        return .coordinate(
-            CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
-        )
     }
 
     func clearSearch() {
