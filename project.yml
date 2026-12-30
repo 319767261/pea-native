@@ -35,8 +35,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wandou.pos
-        MARKETING_VERSION: "2.6.0"
-        CURRENT_PROJECT_VERSION: "27"
+        MARKETING_VERSION: "2.5.0"
+        CURRENT_PROJECT_VERSION: "25"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: 豌豆
         INFOPLIST_KEY_NSCameraUsageDescription: 用于扫描商品条码，快速开单与入库。
@@ -49,32 +49,5 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        SWIFT_EMIT_LOC_STRINGS: YES
-        CODE_SIGN_STYLE: Automatic
-
-  # 发码工具：不对外分发，只给机主自己装。
-  # 复用 PeaCore 的算码实现，保证和 App 里验码的逻辑完全同源。
-  PeaKeygen:
-    type: application
-    platform: iOS
-    sources:
-      - path: Keygen
-      - path: Pea/Design/PeaTheme.swift
-    dependencies:
-      - package: PeaCore
-        product: PeaCore
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.wandou.keygen
-        MARKETING_VERSION: "1.0.1"
-        CURRENT_PROJECT_VERSION: "2"
-        GENERATE_INFOPLIST_FILE: YES
-        # 让系统控件（日期、粘贴提示等）默认中文，不再出现英文月份
-        DEVELOPMENT_LANGUAGE: zh-Hans
-        INFOPLIST_KEY_CFBundleDisplayName: 豌豆发码
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_EMIT_LOC_STRINGS: YES
         CODE_SIGN_STYLE: Automatic
