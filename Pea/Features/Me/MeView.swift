@@ -27,6 +27,18 @@ struct MeView: View {
 
                     PeaCard(padding: 0) {
                         VStack(spacing: 0) {
+                            NavigationLink {
+                                MembersView()
+                            } label: {
+                                rowLabel(
+                                    "会员管理",
+                                    detail: "\(store.ledger.members.count) 人",
+                                    icon: "person.2.fill",
+                                    tint: PeaTheme.warning
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            Divider().padding(.leading, 52)
                             row("库存金额", icon: "banknote", tint: PeaTheme.primaryDark) {
                                 showingStockValue = true
                             }
