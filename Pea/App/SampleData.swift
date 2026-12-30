@@ -38,6 +38,38 @@ enum SampleData {
             }
         }
 
+        // 示例会员：一个金卡（有储值、挂过一单）、一个银卡（刚充值）
+        if let member = try? ledger.addMember(
+            name: "张小妹", phone: "13800000001", level: .gold,
+            note: "常客，喜欢家居服",
+            at: calendar.date(byAdding: .day, value: -20, to: now) ?? now
+        ) {
+            _ = try? ledger.rechargeMember(
+                id: member.id, paidAmount: Money(500), bonusAmount: Money(50),
+                at: calendar.date(byAdding: .day, value: -20, to: now) ?? now
+            )
+            if ledger.products.count > 1 {
+                let product = ledger.products[1]
+                _ = try? ledger.recordSale(
+                    productID: product.id,
+                    quantity: 1,
+                    price: MemberLevel.gold.memberPrice(for: product.price),
+                    memberID: member.id,
+                    balancePayment: Money(100),
+                    at: calendar.date(byAdding: .day, value: -1, to: now) ?? now
+                )
+            }
+        }
+        if let member = try? ledger.addMember(
+            name: "李阿姨", phone: "13900000002", level: .silver,
+            at: calendar.date(byAdding: .day, value: -10, to: now) ?? now
+        ) {
+            _ = try? ledger.rechargeMember(
+                id: member.id, paidAmount: Money(300),
+                at: calendar.date(byAdding: .day, value: -10, to: now) ?? now
+            )
+        }
+
         if let first = ledger.products.first {
             _ = try? ledger.recordPurchase(
                 productID: first.id, quantity: 10, cost: first.cost,
